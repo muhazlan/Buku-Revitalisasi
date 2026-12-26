@@ -11,8 +11,8 @@ Semua catatan dan foto tersimpan di perangkat pemakai (IndexedDB), tidak dikirim
 Mengikuti Kalkulator Pajak Revitalisasi SD 2026 (30 Okt 2026). BPP memakai format Alternatif 1. Nilai pajak tetap harus diperiksa bendahara.
 
 ## Mengubah aplikasi
-1. Ubah filenya. Perhitungan ada di `buku.js`, tampilan di `app.js` dan `gaya.css`, PDF di `pdf.js`.
+1. Ubah filenya. Perhitungan ada di `buku.js`, tampilan di `app.js` dan `gaya.css`, PDF di `pdf.js`, pratinjau PDF di `lihat.js`.
 2. Jalankan `node uji/uji.js`. Saldonya dibandingkan dengan contoh laporan sekolah negeri.
-3. Naikkan angka versi di baris `SIMPAN` pada `sw.js` (v1 menjadi v2). Tanpa ini, HP sekolah tetap memakai versi lama.
+3. Naikkan angka versi di baris `SIMPAN` pada `sw.js` (misalnya v2 menjadi v3). Tanpa ini, HP sekolah tetap memakai versi lama.
 
-PDF dibuat dengan jsPDF dan jsPDF-AutoTable (lisensi MIT).
+PDF dibuat dengan jsPDF dan jsPDF-AutoTable (lisensi MIT). Pratinjau memakai PDF.js (Apache 2.0) dan huruf Liberation Sans.

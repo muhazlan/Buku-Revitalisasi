@@ -196,6 +196,16 @@ function hasilBerkas(blob, nama, judul) {
   const u = URL.createObjectURL(blob), fl = new File([blob], nama, {type:blob.type}), bagi = navigator.canShare && navigator.canShare({files:[fl]}), mb = (blob.size / 1048576).toFixed(1).replace('.', ',');
   return dialog(`<h2>${esc(judul)} siap</h2><p class="redup" style="overflow-wrap:anywhere">${esc(nama)} (${mb} MB)</p><a class="tombol utama lebar" href="${u}" download="${esc(nama)}">Unduh</a>${bagi ? '<button class="lebar" id="bagi">Bagikan (WhatsApp, Drive)</button>' : ''}<button class="lebar" data-nilai="">Tutup</button>`, d => { const b = $('#bagi', d); if (b) b.onclick = () => navigator.share({files:[fl]}).catch(() => {}); }).then(() => setTimeout(() => URL.revokeObjectURL(u), 60000));
 }
+/* Pratinjau PDF: dilihat dulu, baru diunduh atau dibagikan. */
+function lihatPdf(blob, nama, judul) {
+  const u = URL.createObjectURL(blob), fl = new File([blob], nama, {type:'application/pdf'}), bagi = navigator.canShare && navigator.canShare({files:[fl]}), d = $('#dialog'); let lihat = null, usai = false;
+  d.classList.add('penuh');
+  return dialog(`<div class="atas"><div>${esc(judul)}<small id="hal" aria-live="off">Membuka…</small></div><button id="kecil" aria-label="Perkecil">&minus;</button><button id="besar" aria-label="Perbesar">+</button><button data-nilai="">Tutup</button></div><div class="gulung" id="gulung" tabindex="0" aria-label="Isi PDF"></div><div class="bawah"><a class="tombol utama" href="${u}" download="${esc(nama)}">Unduh</a>${bagi ? '<button id="bagi">Bagikan</button>' : ''}</div>`, () => {
+    const b = $('#bagi', d); if (b) b.onclick = () => navigator.share({files:[fl]}).catch(() => {});
+    LihatPDF.buka(blob, $('#gulung', d), (n, t) => { const h = $('#hal', d); if (h) h.textContent = 'Halaman ' + n + ' dari ' + t; }).then(x => { if (usai) return x.tutup(); lihat = x; $('#kecil', d).onclick = () => x.zum(-1); $('#besar', d).onclick = () => x.zum(1); })
+      .catch(e => { console.error(e); if (usai) return; $('#hal', d).textContent = ''; $('#gulung', d).innerHTML = '<div class="kotak awas">Pratinjau tidak bisa dibuka di HP ini, tetapi PDF-nya sudah jadi. Tekan Unduh untuk melihatnya.</div>'; });
+  }).then(() => { usai = true; if (lihat) lihat.tutup(); d.classList.remove('penuh'); d.innerHTML = ''; setTimeout(() => URL.revokeObjectURL(u), 60000); });
+}
 function laporan() {
   kepala('Tutup buku dan PDF', B.namaBulan(bulan)); menu('laporan'); const s = B.susun(trx, atur, bulan), c = tutup[bulan] || {}, m = B.periksa(trx, atur, bulan, jmlFoto, hariIni()), n = trx.filter(t => t.tgl.slice(0,7) === bulan).length;
   const cek = (v, a) => v == null ? '<span class="redup">Belum dicek</span>' : v === a ? '<span class="masuk">Cocok</span>' : `<span class="minus">Selisih ${B.rp(Math.abs(v - a))}</span>`;
@@ -209,7 +219,7 @@ function laporan() {
   $$('[data-p]').forEach(b => b.onclick = async () => { const p = b.dataset.p, asli = b.textContent; b.disabled = true; b.textContent = 'Membuat PDF…';
     try { await new Promise(r => setTimeout(r, 30));
       const bl = p === 'bukti' ? await BukuPDF.bukti(trx, atur, bulan, async (id, cuma) => { if (cuma) return {length:jmlFoto[id] || 0}; const a = []; for (const x of await fotoDari(id)) a.push({data:new Uint8Array(await x.blob.arrayBuffer()), w:x.w, h:x.h, label:x.label}); return a; }, (i, t) => { b.textContent = 'Menyusun bukti ' + i + ' dari ' + t + '…'; }) : BukuPDF[p](trx, atur, bulan);
-      await hasilBerkas(bl, berkas({keuangan:'Keuangan', bpp:'BPP', bukti:'Bukti'}[p] + '_' + bulan) + '.pdf', {keuangan:'PDF Keuangan', bpp:'PDF BPP', bukti:'PDF Bukti'}[p]);
+      await lihatPdf(bl, berkas({keuangan:'Keuangan', bpp:'BPP', bukti:'Bukti'}[p] + '_' + bulan) + '.pdf', {keuangan:'PDF Keuangan', bpp:'PDF BPP', bukti:'PDF Bukti'}[p]);
     } catch (e) { console.error(e); pesan('PDF gagal dibuat. Tutup aplikasi lain lalu coba lagi.'); } b.disabled = false; b.textContent = asli; });
 }
 
@@ -260,5 +270,8 @@ addEventListener('hashchange', async () => { if ($('#dialog').open) $('#dialog')
   hashLama = location.hash; await tampil(); scrollTo(0, 0); isi.focus({preventScroll:true}); });
 addEventListener('beforeunload', e => { if (kotor) e.preventDefault(); });
 (async () => { try { db = await buka(); await muat(); await tampil(); } catch (e) { console.error(e); kepala('Buku Revitalisasi'); isi.innerHTML = '<div class="kotak salah">Penyimpanan perangkat tidak bisa dibuka. Pakai Chrome biasa, bukan mode samaran.</div>'; }
-  if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {}); })();
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') { const lama = !!navigator.serviceWorker.controller;
+    /* Versi baru dipakai langsung, kecuali sedang mengisi atau membuka jendela. */
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (!lama) return; if (!kotor && !$('#dialog').open) location.reload(); else pesan('Versi baru siap. Tutup lalu buka lagi aplikasinya setelah selesai.'); });
+    navigator.serviceWorker.register('sw.js').catch(() => {}); } })();
 })();
