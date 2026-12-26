@@ -72,11 +72,10 @@ const nilaiTrx = (t, atur) => ['terima','tarik','setor','setorkas','lain'].inclu
 const namaTrx = (t, peta, atur) => t.jenis === 'setor' ? B.uraianSetor(t, peta, atur) : t.jenis === 'tarik' ? 'Penarikan tunai dari rekening bank' : t.jenis === 'setorkas' ? 'Penyetoran kas tunai ke rekening bank' : B.uraianUtama(t, B.hitung(t, atur));
 /* Dokumen kertas besar dengan tulisan kecil tetap satu halaman penuh. */
 const PENUH = ['Berita acara', 'Daftar hadir / upah'];
-/* ambilFoto(id) mengembalikan [{data:Uint8Array, w, h, label, penuh}] */
+/* ambilFoto(id) mengembalikan [{data:Uint8Array, w, h, label, penuh}]; dengan cuma=true cukup [{penuh}] */
 async function bukti(trx, atur, bulan, ambilFoto, lapor) {
   const d = baru('portrait'), isi = B.urut(trx).filter(t => t.tgl.slice(0,7) === bulan), peta = Object.fromEntries(trx.map(t => [t.id, t])), W = d.internal.pageSize.getWidth(), H = d.internal.pageSize.getHeight();
-  const hal = {}, jml = {}, SELA = 6, LEBAR = (W - 2*L - SELA) / 2; let kosong = true, sel = 4, atas = 14;
-  const halBaru = () => { if (!kosong) d.addPage(); atas = kosong ? 36 : 14; if (kosong) judul(d, atur, 'BUKTI TRANSAKSI', bulan); kosong = false; };
+  const SELA = 6, ATAS = 14, LEBAR = (W - 2*L - SELA) / 2;
   /* Satu kotak: keterangan di atas, foto di bawahnya. */
   const kotak = (t, f, ke, dari, x, y, w, h, besar) => {
     const u1 = besar ? 9.5 : 7.5, sp = u1 * .42; d.setFont('helvetica','normal').setFontSize(u1);
@@ -90,21 +89,27 @@ async function bukti(trx, atur, bulan, ambilFoto, lapor) {
     const fh = h - tk; d.rect(x, y + tk, w, fh); const r = Math.min((w - 2) / f.w, (fh - 2) / f.h), a = f.w * r, c = f.h * r;
     d.addImage(f.data, 'JPEG', x + (w - a)/2, y + tk + (fh - c)/2, a, c, undefined, 'FAST');
   };
-  let k = 0;
+  /* Tahap 1: hitung letak halaman setiap foto, dihitung dari halaman foto pertama. */
+  const hal = {}, jml = {}; let n = 0, sel = 4;
+  for (const t of isi) { const fs = await ambilFoto(t.id, true); jml[t.id] = fs.length;
+    fs.forEach(f => { if (f.penuh) { n++; sel = 4; } else { if (sel > 3) { n++; sel = 0; } sel++; } if (!hal[t.id]) hal[t.id] = n; }); }
+  /* Tahap 2: daftar di halaman pertama. Digambar sekali di dokumen percobaan untuk mengetahui jumlah halamannya. */
+  const daftar = (x, awal) => { judul(x, atur, 'DAFTAR BUKTI TRANSAKSI', bulan);
+    x.autoTable(Object.assign({}, gaya, {startY:36, showFoot:'never', head:[['No','Tanggal','No. Bukti','Uraian','Nilai (Rp)','Foto','Hal.']],
+      body:isi.length ? isi.map((t, i) => [i+1, B.tglPendek(t.tgl), bersih(t.noBukti), bersih(namaTrx(t, peta, atur)), B.angka(nilaiTrx(t, atur)), jml[t.id] || 'Belum ada', hal[t.id] ? hal[t.id] + awal : '-']) : [['','','','Tidak ada transaksi','','','']],
+      columnStyles:{0:{cellWidth:9, halign:'center'},1:{cellWidth:17, halign:'center'},2:{cellWidth:23},4:Object.assign({cellWidth:26},kanan),5:{cellWidth:18, halign:'center'},6:{cellWidth:12, halign:'center'}}}));
+    return x.getNumberOfPages(); };
+  daftar(d, daftar(baru('portrait'), 0));
+  /* Tahap 3: foto, 4 per halaman atau satu halaman penuh. */
+  let k = 0; sel = 4;
   for (const t of isi) {
     if (lapor) lapor(++k, isi.length);
-    const fs = await ambilFoto(t.id); jml[t.id] = fs.length;
+    const fs = await ambilFoto(t.id);
     fs.forEach((f, i) => {
-      if (f.penuh) { halBaru(); kotak(t, f, i + 1, fs.length, L, atas, W - 2*L, H - atas - 14, true); sel = 4; }
-      else { if (sel > 3) { halBaru(); sel = 0; } const th = (H - atas - 14 - SELA) / 2; kotak(t, f, i + 1, fs.length, L + (sel % 2) * (LEBAR + SELA), atas + (sel > 1 ? th + SELA : 0), LEBAR, th, false); sel++; }
-      if (!hal[t.id]) hal[t.id] = d.getNumberOfPages();
+      if (f.penuh) { d.addPage(); kotak(t, f, i + 1, fs.length, L, ATAS, W - 2*L, H - ATAS - 14, true); sel = 4; }
+      else { if (sel > 3) { d.addPage(); sel = 0; } const th = (H - ATAS - 14 - SELA) / 2; kotak(t, f, i + 1, fs.length, L + (sel % 2) * (LEBAR + SELA), ATAS + (sel > 1 ? th + SELA : 0), LEBAR, th, false); sel++; }
     });
   }
-  if (!kosong) d.addPage();
-  judul(d, atur, 'DAFTAR BUKTI TRANSAKSI', bulan);
-  d.autoTable(Object.assign({}, gaya, {startY:36, showFoot:'never', head:[['No','Tanggal','No. Bukti','Uraian','Nilai (Rp)','Foto','Hal.']],
-    body:isi.length ? isi.map((t, i) => [i+1, B.tglPendek(t.tgl), bersih(t.noBukti), bersih(namaTrx(t, peta, atur)), B.angka(nilaiTrx(t, atur)), jml[t.id] || 'Belum ada', hal[t.id] || '-']) : [['','','','Tidak ada transaksi','','','']],
-    columnStyles:{0:{cellWidth:9, halign:'center'},1:{cellWidth:17, halign:'center'},2:{cellWidth:23},4:Object.assign({cellWidth:26},kanan),5:{cellWidth:18, halign:'center'},6:{cellWidth:12, halign:'center'}}}));
   kaki(d, atur, 'Bukti transaksi ' + B.namaBulan(bulan)); return d.output('blob');
 }
 window.BukuPDF = {PENUH, keuangan, bpp, bukti, namaTrx, nilaiTrx};
