@@ -17,11 +17,15 @@ const kerja = (nama, mode, fn) => new Promise((ok, no) => { const t = db.transac
 const simpanMeta = (k, v) => kerja('meta', 'readwrite', t => { t.objectStore('meta').put(v, k); });
 const fotoDari = id => minta(db.transaction('foto').objectStore('foto').index('trx').getAll(id)).then(a => a.sort((x, y) => x.urut - y.urut));
 async function hitungFoto() { jmlFoto = {}; await new Promise((ok, no) => { const q = db.transaction('foto').objectStore('foto').index('trx').openKeyCursor(); q.onerror = () => no(q.error); q.onsuccess = () => { const c = q.result; if (!c) return ok(); jmlFoto[c.key] = (jmlFoto[c.key] || 0) + 1; c.continue(); }; }); }
+/* Pilihan bulan: Januari 2026 (atau bulan mulai) sampai bulan berjalan, walaupun belum ada transaksi. */
+function pilihanBulan() { const kini = hariIni().slice(0,7), a = trx.map(t => t.tgl.slice(0,7)).concat(kini).sort(), awal = atur.awal && atur.awal.bulan || (a[0] < '2026-01' ? a[0] : '2026-01'), r = []; for (let b = awal; b <= a[a.length-1] && r.length < 120; b = B.bulanBerikut(b)) r.push(b); return r.length ? r : [kini]; }
+/* Tanggal awal formulir mengikuti bulan yang sedang dipilih. */
+function tanggalAwal() { const di = trx.filter(t => t.tgl.slice(0,7) === bulan); if (di.length) return di.reduce((a, t) => t.urut > a.urut ? t : a).tgl; return bulan === hariIni().slice(0,7) ? hariIni() : bulan + '-01'; }
 async function muat() {
   trx = await minta(db.transaction('trx').objectStore('trx').getAll());
   const m = db.transaction('meta').objectStore('meta'); [atur, tutup] = (await Promise.all([minta(m.get('atur')), minta(m.get('tutup'))])).map(x => x || {}); terdaftar = !!atur.nama;
   if (akses && akses.peran === 'sekolah' && !atur.contoh) { atur.nama = akses.nama; atur.npsn = akses.npsn; }
-  await hitungFoto(); const d = B.daftarBulan(trx, atur); if (!bulan || !d.includes(bulan)) bulan = d.length ? d[d.length-1] : hariIni().slice(0,7);
+  await hitungFoto(); const d = B.daftarBulan(trx, atur); if (!bulan || !pilihanBulan().includes(bulan)) bulan = d.length ? d[d.length-1] : hariIni().slice(0,7);
 }
 
 /* ---------- Alat tampilan ---------- */
@@ -32,7 +36,7 @@ const ikon = {rumah:'<path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/>',tambah:'<circle c
 const MENU = [['','Beranda','rumah'],['transaksi','Transaksi','daftar'],['catat','Catat','tambah'],['buku/bku','Buku','buku'],['laporan','PDF','pdf']];
 function kepala(j, kecil, kembali) { $('#kepala').innerHTML = (kembali != null ? `<a href="#/${kembali}" aria-label="Kembali">&#8249;</a>` : '') + `<h1>${esc(j)}${kecil ? `<small>${esc(kecil)}</small>` : ''}</h1>`; document.title = j + ' - Buku Revitalisasi'; }
 function menu(a) { $('#nav').innerHTML = MENU.map(([h, n, i]) => `<a href="#/${h}" ${h.split('/')[0] === a ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">${ikon[i]}</svg>${n}</a>`).join(''); }
-const pilihBulan = () => { const d = B.daftarBulan(trx, atur, trx.length ? undefined : bulan); return `<label for="bln">Bulan</label><select id="bln">${d.map(b => `<option value="${b}" ${b === bulan ? 'selected' : ''}>${B.namaBulan(b)}</option>`).join('')}</select>`; };
+const pilihBulan = () => { const n = {}; trx.forEach(t => { const b = t.tgl.slice(0,7); n[b] = (n[b] || 0) + 1; }); return `<label for="bln">Bulan</label><select id="bln">${pilihanBulan().map(b => `<option value="${b}" ${b === bulan ? 'selected' : ''}>${B.namaBulan(b)} (${n[b] ? n[b] + ' transaksi' : 'kosong'})</option>`).join('')}</select>`; };
 const pasangBulan = () => { const s = $('#bln'); if (s) s.onchange = () => { bulan = s.value; tampil(); }; };
 const bacaRp = s => { const m = String(s).trim().startsWith('-'); const n = parseInt(String(s).replace(/\D/g, ''), 10) || 0; return m ? -n : n; };
 function pasangRp(r) { $$('[data-rp]', r).forEach(i => i.addEventListener('input', () => { const n = i.value.replace(/\D/g, ''); i.value = n ? B.angka(+n) : ''; })); }
@@ -90,8 +94,7 @@ const LABEL = ['Nota / kuitansi','Bukti pajak','Bukti transfer','Berita acara','
 async function formulir(jenis, id, ref, pjk) {
   const lama = id ? trx.find(t => t.id === id) : null; if (id && !lama) { location.hash = '#/transaksi'; return; }
   if (lama) jenis = lama.jenis; if (!B.JENIS[jenis]) { location.hash = '#/catat'; return; }
-  const akhir = trx.reduce((a, t) => t.urut > (a ? a.urut : -1) ? t : a, null);
-  const t = lama ? JSON.parse(JSON.stringify(lama)) : {id:uid(), jenis, tgl: akhir && !atur.contoh ? akhir.tgl : hariIni(), kas: jenis === 'upah' || jenis === 'honor' || jenis === 'konsumsi' ? 'tunai' : 'bank', tempat:'non', penyedia:'', ska:'', penerima:'non', golongan:'III', periode:'mingguan', ptkp:'TK/0', arah:'keluar', urut:Date.now()};
+  const t = lama ? JSON.parse(JSON.stringify(lama)) : {id:uid(), jenis, tgl: tanggalAwal(), kas: jenis === 'upah' || jenis === 'honor' || jenis === 'konsumsi' ? 'tunai' : 'bank', tempat:'non', penyedia:'', ska:'', penerima:'non', golongan:'III', periode:'mingguan', ptkp:'TK/0', arah:'keluar', urut:Date.now()};
   if (jenis === 'terima' && !lama) t.uraian = trx.some(x => x.jenis === 'terima') ? 'Penerimaan dana tahap 2 (30%)' : 'Penerimaan dana tahap 1 (70%)';
   let sisa = 0;
   if (jenis === 'setor') { if (!lama) { const u = B.pajakTerutang(trx, atur).find(x => x.ref === ref && x.pajak === pjk); if (!u) { location.hash = '#/pajak'; return; } Object.assign(t, {ref, pajak:pjk, nilai:u.sisa, kas:u.kas === 'tunai' ? 'tunai' : 'bank', tgl:hariIni()}); sisa = u.sisa; } else { const u = B.pajakTerutang(trx.filter(x => x.id !== id), atur).find(x => x.ref === t.ref && x.pajak === t.pajak); sisa = u ? u.sisa : 0; } }
