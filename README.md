@@ -1,2 +1,18 @@
-# Buku-Revitalisasi
-App pembantu buku keuangan
+# Buku Revitalisasi
+
+Aplikasi pembantu buku keuangan Program Revitalisasi SD 2026. Bendahara mencatat transaksi sekali dan memfoto notanya, lalu BKU, BB, BPKT, dan BPP tersusun sendiri dan bisa dijadikan PDF.
+
+Alamat: https://muhazlan.github.io/Buku-Revitalisasi/
+
+## Data sekolah
+Semua catatan dan foto tersimpan di perangkat pemakai (IndexedDB), tidak dikirim ke mana pun. **Jangan mengunggah nota, rekening koran, atau file cadangan ke repo ini, karena repo ini publik.**
+
+## Aturan pajak
+Mengikuti Kalkulator Pajak Revitalisasi SD 2026 (30 Okt 2026). BPP memakai format Alternatif 1. Nilai pajak tetap harus diperiksa bendahara.
+
+## Mengubah aplikasi
+1. Ubah filenya. Perhitungan ada di `buku.js`, tampilan di `app.js` dan `gaya.css`, PDF di `pdf.js`.
+2. Jalankan `node uji/uji.js`. Saldonya dibandingkan dengan contoh laporan sekolah negeri.
+3. Naikkan angka versi di baris `SIMPAN` pada `sw.js` (v1 menjadi v2). Tanpa ini, HP sekolah tetap memakai versi lama.
+
+PDF dibuat dengan jsPDF dan jsPDF-AutoTable (lisensi MIT).

@@ -1,0 +1,264 @@
+(function () {
+'use strict';
+const B = Buku, $ = (s, r) => (r || document).querySelector(s), $$ = (s, r) => [...(r || document).querySelectorAll(s)];
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const hariIni = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); };
+const isi = $('#isi');
+let trx = [], atur = {}, tutup = {}, jmlFoto = {}, bulan = '', urlFoto = [], kotor = false;
+
+/* ---------- Penyimpanan di perangkat ---------- */
+let db;
+const buka = () => new Promise((ok, no) => { const q = indexedDB.open('buku-revitalisasi', 1);
+  q.onupgradeneeded = () => { const d = q.result; d.createObjectStore('trx', {keyPath:'id'}); d.createObjectStore('meta'); d.createObjectStore('foto', {keyPath:'id'}).createIndex('trx', 'trx'); };
+  q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); });
+const minta = r => new Promise((ok, no) => { r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+const kerja = (nama, mode, fn) => new Promise((ok, no) => { const t = db.transaction(nama, mode); let h; t.oncomplete = () => ok(h); t.onerror = t.onabort = () => no(t.error || new Error('Penyimpanan gagal')); h = fn(t); });
+const simpanMeta = (k, v) => kerja('meta', 'readwrite', t => { t.objectStore('meta').put(v, k); });
+const fotoDari = id => minta(db.transaction('foto').objectStore('foto').index('trx').getAll(id)).then(a => a.sort((x, y) => x.urut - y.urut));
+async function hitungFoto() { jmlFoto = {}; await new Promise((ok, no) => { const q = db.transaction('foto').objectStore('foto').index('trx').openKeyCursor(); q.onerror = () => no(q.error); q.onsuccess = () => { const c = q.result; if (!c) return ok(); jmlFoto[c.key] = (jmlFoto[c.key] || 0) + 1; c.continue(); }; }); }
+async function muat() {
+  trx = await minta(db.transaction('trx').objectStore('trx').getAll());
+  const m = db.transaction('meta').objectStore('meta'); [atur, tutup] = (await Promise.all([minta(m.get('atur')), minta(m.get('tutup'))])).map(x => x || {});
+  await hitungFoto(); const d = B.daftarBulan(trx, atur); if (!bulan || !d.includes(bulan)) bulan = d.length ? d[d.length-1] : hariIni().slice(0,7);
+}
+
+/* ---------- Alat tampilan ---------- */
+let wPesan; function pesan(t) { const p = $('#pesan'); p.textContent = t; p.classList.add('tampil'); clearTimeout(wPesan); wPesan = setTimeout(() => p.classList.remove('tampil'), 3500); }
+function dialog(html, pasang) { const d = $('#dialog'); d.innerHTML = html; d.showModal(); return new Promise(ok => { d.onclose = () => ok(d.returnValue); d.returnValue = ''; $$('[data-nilai]', d).forEach(b => b.onclick = () => d.close(b.dataset.nilai)); if (pasang) pasang(d); }); }
+const yakin = (j, t, ya, bahaya) => dialog(`<h2>${esc(j)}</h2><p>${esc(t)}</p><button class="lebar ${bahaya ? 'bahaya' : 'utama'}" data-nilai="ya">${esc(ya)}</button><button class="lebar" data-nilai="">Batal</button>`).then(v => v === 'ya');
+const ikon = {rumah:'<path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/>',tambah:'<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>',daftar:'<path d="M5 6h14M5 12h14M5 18h14"/>',buku:'<path d="M5 4h14v16H5zM9 4v16"/>',pdf:'<path d="M6 3h8l4 4v14H6zM14 3v4h4M9 13h6M9 17h6"/>'};
+const MENU = [['','Beranda','rumah'],['transaksi','Transaksi','daftar'],['catat','Catat','tambah'],['buku/bku','Buku','buku'],['laporan','PDF','pdf']];
+function kepala(j, kecil, kembali) { $('#kepala').innerHTML = (kembali != null ? `<a href="#/${kembali}" aria-label="Kembali">&#8249;</a>` : '') + `<h1>${esc(j)}${kecil ? `<small>${esc(kecil)}</small>` : ''}</h1>`; document.title = j + ' - Buku Revitalisasi'; }
+function menu(a) { $('#nav').innerHTML = MENU.map(([h, n, i]) => `<a href="#/${h}" ${h.split('/')[0] === a ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">${ikon[i]}</svg>${n}</a>`).join(''); }
+const pilihBulan = () => { const d = B.daftarBulan(trx, atur, trx.length ? undefined : bulan); return `<label for="bln">Bulan</label><select id="bln">${d.map(b => `<option value="${b}" ${b === bulan ? 'selected' : ''}>${B.namaBulan(b)}</option>`).join('')}</select>`; };
+const pasangBulan = () => { const s = $('#bln'); if (s) s.onchange = () => { bulan = s.value; tampil(); }; };
+const bacaRp = s => { const m = String(s).trim().startsWith('-'); const n = parseInt(String(s).replace(/\D/g, ''), 10) || 0; return m ? -n : n; };
+function pasangRp(r) { $$('[data-rp]', r).forEach(i => i.addEventListener('input', () => { const n = i.value.replace(/\D/g, ''); i.value = n ? B.angka(+n) : ''; })); }
+const inRp = (id, v, lain) => `<input id="${id}" name="${id}" data-rp inputmode="numeric" autocomplete="off" value="${v ? B.angka(v) : ''}" placeholder="0" ${lain || ''}>`;
+const radio = (nama, judul, pil, v) => `<fieldset class="pilih"><legend>${judul}</legend>${pil.map(([k, t]) => `<label><input type="radio" name="${nama}" value="${k}" ${v === k ? 'checked' : ''}><span>${t}</span></label>`).join('')}</fieldset>`;
+const spandukContoh = () => atur.contoh ? `<div class="kotak awas"><b>Ini data latihan.</b> Hapus dulu sebelum mencatat data sekolah.<button class="lebar" id="hapusContoh">Hapus data latihan</button></div>` : '';
+const pasangContoh = () => { const b = $('#hapusContoh'); if (b) b.onclick = async () => { if (await yakin('Hapus data latihan?', 'Semua transaksi dan foto latihan akan dihapus dari perangkat ini.', 'Hapus', true)) { await kosongkan(); location.hash = '#/'; tampil(); } }; };
+async function kosongkan() { await kerja(['trx','foto','meta'], 'readwrite', t => ['trx','foto','meta'].forEach(s => t.objectStore(s).clear())); bulan = ''; await muat(); }
+
+/* ---------- Beranda ---------- */
+function beranda() {
+  kepala(atur.nama || 'Buku Revitalisasi', atur.nama ? 'Buku keuangan revitalisasi' : ''); menu('');
+  if (!trx.length && !atur.nama) {
+    isi.innerHTML = `<div class="kartu"><h2>Mulai dari data sekolah</h2><p>Isi nama sekolah dan nama penanda tangan. Setelah itu, catat transaksi satu per satu dan foto notanya. BKU, BB, BPKT, dan BPP tersusun sendiri.</p><a class="tombol utama lebar" href="#/atur">Isi data sekolah</a><button class="lebar" id="coba">Coba dengan data latihan</button><a class="tombol lebar" href="#/cadangan">Pulihkan dari cadangan</a></div><p class="redup">Semua data dan foto tersimpan di perangkat ini saja, tidak dikirim ke internet.</p>`;
+    $('#coba').onclick = async () => { await kerja(['trx','meta'], 'readwrite', t => { Contoh.trx.forEach(x => t.objectStore('trx').put(x)); t.objectStore('meta').put(Contoh.atur, 'atur'); }); bulan = '2026-07'; await muat(); tampil(); };
+    return;
+  }
+  const s = B.susun(trx, atur, bulan), u = B.pajakTerutang(trx, atur), h = hariIni(), tot = u.reduce((a, x) => a + x.sisa, 0), telat = u.filter(x => x.batas < h), m = B.periksa(trx, atur, bulan, jmlFoto, h), c = atur.cadangan ? Math.floor((Date.parse(h) - Date.parse(atur.cadangan)) / 864e5) : null;
+  isi.innerHTML = spandukContoh() + (!atur.nama ? `<div class="kotak awas"><a href="#/atur">Isi data sekolah</a> supaya nama dan tanda tangan muncul di PDF.</div>` : '') + `
+  ${pilihBulan()}
+  <div class="kartu" style="margin-top:12px"><div class="redup">Saldo BKU akhir ${B.namaBulan(bulan)}</div><div class="besar ${s.bku.saldo < 0 ? 'minus' : ''}">${B.rp(s.bku.saldo)}</div>
+    <div style="margin-top:8px"><div class="baris"><span>Bank (BB)</span><b class="${s.bb.saldo < 0 ? 'minus' : ''}">${B.rp(s.bb.saldo)}</b></div><div class="baris"><span>Kas tunai (BPKT)</span><b class="${s.bpkt.saldo < 0 ? 'minus' : ''}">${B.rp(s.bpkt.saldo)}</b></div></div></div>
+  ${tot ? `<div class="kotak ${telat.length ? 'salah' : 'awas'}"><b>Pajak belum disetor ${B.rp(tot)}</b><br>${telat.length ? telat.length + ' pajak sudah lewat batas setor.' : 'Paling dekat jatuh tempo ' + B.tglPanjang(u.map(x => x.batas).sort()[0]) + '.'} <a href="#/pajak">Lihat dan setor</a></div>` : trx.length ? '<div class="kotak ok">Semua pajak yang dipungut sudah dicatat setornya.</div>' : ''}
+  ${m.length ? `<div class="kotak awas"><b>${m.length} hal perlu dilengkapi</b> di ${B.namaBulan(bulan)}. <a href="#/laporan">Lihat daftarnya</a></div>` : ''}
+  ${trx.length && !atur.contoh && (c == null || c >= 1) ? `<div class="kotak info">${c == null ? 'Data belum pernah dicadangkan.' : 'Cadangan terakhir ' + c + ' hari lalu.'} <a href="#/cadangan">Cadangkan sekarang</a></div>` : ''}
+  <a class="tombol utama lebar" href="#/catat">Catat transaksi</a><a class="tombol lebar" href="#/pajak">Setor pajak</a><a class="tombol lebar" href="#/cadangan">Cadangan data</a><a class="tombol lebar" href="#/atur">Data sekolah</a>`;
+  pasangBulan(); pasangContoh();
+}
+
+/* ---------- Daftar transaksi ---------- */
+const peta = () => Object.fromEntries(trx.map(t => [t.id, t]));
+function transaksi() {
+  kepala('Transaksi', B.namaBulan(bulan)); menu('transaksi');
+  const p = peta(), a = B.urut(trx).filter(t => t.tgl.slice(0,7) === bulan);
+  isi.innerHTML = spandukContoh() + pilihBulan() + `<div style="height:12px"></div>` + (a.length ? `<ul class="daftar">${a.map(t => `<li><a href="#/ubah/${encodeURIComponent(t.id)}"><span>${esc(BukuPDF.namaTrx(t, p, atur))}<span class="redup">${B.tglPendek(t.tgl)} · ${esc(t.noBukti)} · ${t.kas === 'tunai' ? 'Tunai' : 'Bank'} · ${jmlFoto[t.id] ? jmlFoto[t.id] + ' foto' : 'belum ada foto'}</span></span><span class="nilai ${t.jenis === 'terima' || t.arah === 'masuk' ? 'masuk' : ''}">${B.angka(BukuPDF.nilaiTrx(t, atur))}</span></a></li>`).join('')}</ul><button class="lebar" id="urutkan">Urutkan ulang nomor bukti</button>` : `<div class="kartu">Belum ada transaksi di bulan ini.<a class="tombol utama lebar" href="#/catat">Catat transaksi</a></div>`);
+  pasangBulan(); pasangContoh();
+  const b = $('#urutkan'); if (b) b.onclick = async () => { const u = B.urutkanNomor(trx, bulan); if (!u.length) return pesan('Nomor bukti sudah urut.');
+    if (await yakin('Ubah ' + u.length + ' nomor bukti?', 'Nomor diurutkan menurut tanggal, contoh ' + u[0].lama + ' menjadi ' + u[0].baru + '. Nomor yang sudah ditulis di nota asli harus ikut diubah.', 'Urutkan')) {
+      const pt = peta(); await kerja('trx', 'readwrite', t => u.forEach(x => t.objectStore('trx').put(Object.assign({}, pt[x.id], {noBukti:x.baru})))); await muat(); tampil(); pesan('Nomor bukti sudah diurutkan.'); } };
+}
+
+/* ---------- Pilih jenis ---------- */
+function catat() { kepala('Catat transaksi', 'Pilih jenisnya'); menu('catat');
+  const ket = {terima:'Tahap 1 atau tahap 2 masuk ke rekening',tarik:'Uang pindah dari bank ke kas tunai',barang:'Semen, keramik, ATK, fotokopi, SIPLAH',konsumsi:'Nasi kotak atau snack rapat',upah:'Harian, mingguan, atau bulanan',honor:'Ketua, sekretaris, anggota P2SP',jasa:'PPh 4 ayat (2) dihitung otomatis',sewa:'Molen, scaffolding, stamper',setor:'Pilih dari pajak yang belum disetor',setorkas:'Sisa uang tunai dikembalikan ke rekening',lain:'Bunga bank, biaya bank, sisa dana dikembalikan'};
+  isi.innerHTML = spandukContoh() + `<ul class="daftar">${Object.entries(B.JENIS).map(([k, v]) => `<li><a href="#/${k === 'setor' ? 'pajak' : 'baru/' + k}"><span>${v.nama}<span class="redup">${ket[k]}</span></span></a></li>`).join('')}</ul>`; pasangContoh(); }
+
+/* ---------- Pajak belum disetor ---------- */
+function pajak() { kepala('Setor pajak', 'Pajak yang belum disetor', ''); menu('');
+  const u = B.pajakTerutang(trx, atur), h = hariIni();
+  isi.innerHTML = u.length ? `<p class="redup">Pilih pajak yang sudah dibayar ke kas negara. Satu bukti setor (NTPN) dicatat satu kali.</p><ul class="daftar">${u.map(x => `<li><a href="#/baru/setor/${encodeURIComponent(x.ref)}/${encodeURIComponent(x.pajak)}"><span>${B.NAMA_PAJAK[x.pajak]}<span class="redup">${esc(x.uraian)}${x.bukti ? ' · ' + esc(x.bukti) : ''}</span><span class="redup ${x.batas < h ? 'minus' : ''}">${x.batas < h ? 'Lewat batas ' : 'Paling lambat '}${B.tglPanjang(x.batas)}</span></span><span class="nilai">${B.angka(x.sisa)}</span></a></li>`).join('')}</ul>` : '<div class="kotak ok">Tidak ada pajak yang belum disetor.</div>'; }
+
+/* ---------- Formulir ---------- */
+const LABEL = ['Nota / kuitansi','Bukti pajak','Bukti transfer','Berita acara','Foto barang / pekerjaan','Daftar hadir / upah','Lainnya'];
+async function formulir(jenis, id, ref, pjk) {
+  const lama = id ? trx.find(t => t.id === id) : null; if (id && !lama) { location.hash = '#/transaksi'; return; }
+  if (lama) jenis = lama.jenis; if (!B.JENIS[jenis]) { location.hash = '#/catat'; return; }
+  const akhir = trx.reduce((a, t) => t.urut > (a ? a.urut : -1) ? t : a, null);
+  const t = lama ? JSON.parse(JSON.stringify(lama)) : {id:uid(), jenis, tgl: akhir && !atur.contoh ? akhir.tgl : hariIni(), kas: jenis === 'upah' || jenis === 'honor' || jenis === 'konsumsi' ? 'tunai' : 'bank', tempat:'non', penyedia:'', ska:'', penerima:'non', golongan:'III', periode:'mingguan', ptkp:'TK/0', arah:'keluar', urut:Date.now()};
+  if (jenis === 'terima' && !lama) t.uraian = trx.some(x => x.jenis === 'terima') ? 'Penerimaan dana tahap 2 (30%)' : 'Penerimaan dana tahap 1 (70%)';
+  let sisa = 0;
+  if (jenis === 'setor') { if (!lama) { const u = B.pajakTerutang(trx, atur).find(x => x.ref === ref && x.pajak === pjk); if (!u) { location.hash = '#/pajak'; return; } Object.assign(t, {ref, pajak:pjk, nilai:u.sisa, kas:u.kas === 'tunai' ? 'tunai' : 'bank', tgl:hariIni()}); sisa = u.sisa; } else { const u = B.pajakTerutang(trx.filter(x => x.id !== id), atur).find(x => x.ref === t.ref && x.pajak === t.pajak); sisa = u ? u.sisa : 0; } }
+  const fotos = lama ? await fotoDari(id) : [], hapusFoto = []; let nomorManual = !!lama, sibuk = 0;
+  kepala(lama ? 'Ubah transaksi' : B.JENIS[jenis].nama, lama ? B.JENIS[jenis].nama : '', lama ? 'transaksi' : jenis === 'setor' ? 'pajak' : 'catat'); menu('catat');
+  const contohU = {barang:'Pembelian semen dari TB Maju Jaya',konsumsi:'Pembelian konsumsi dalam box rapat P2SP dari RM Sederhana',upah:'Upah tukang a.n. Badu Rp150.000/hari',honor:'Honorarium Ketua P2SP a.n. Andi bulan Desember 2026',jasa:'Pembayaran jasa pengawas kepada Ir. Rina',sewa:'Sewa molen 10 hari dari CV Sumber Alat',lain:'Bunga bank bulan Desember 2026'}[jenis];
+  const adaPajak = ['barang','sewa','jasa','honor','upah'].includes(jenis), belanja = adaPajak || jenis === 'konsumsi';
+  isi.innerHTML = spandukContoh() + `<form id="f" novalidate>
+   <div class="kartu"><h2>Foto bukti</h2><div class="dua"><button type="button" id="kamera">Buka kamera</button><button type="button" id="galeri">Pilih foto</button></div>
+    <input type="file" id="fk" accept="image/*" capture="environment" hidden><input type="file" id="fg" accept="image/*" multiple hidden><p class="redup" id="stFoto" style="margin:8px 0 0">Foto boleh ditambahkan nanti.</p><div class="foto" id="foto"></div></div>
+   <div class="kartu">
+    <div class="dua"><div><label for="tgl" style="margin-top:0">Tanggal</label><input type="date" id="tgl" name="tgl" value="${esc(t.tgl)}" required></div><div><label for="noBukti" style="margin-top:0">No. bukti</label><input id="noBukti" name="noBukti" value="${esc(t.noBukti)}" autocapitalize="characters" autocomplete="off"></div></div><p class="galat" id="gTgl" aria-live="polite"></p>
+    ${jenis === 'barang' ? radio('tempat', 'Tempat beli', [['non','Toko biasa'],['siplah','SIPLAH']], t.tempat) : ''}
+    ${contohU || jenis === 'terima' ? `<label for="uraian">Uraian <span class="redup">apa, dari siapa</span></label><textarea id="uraian" name="uraian" rows="2" placeholder="${esc(contohU ? 'Contoh: ' + contohU : '')}">${esc(t.uraian)}</textarea><p class="galat" id="gUraian" aria-live="polite"></p>` : ''}
+    ${jenis === 'setor' ? `<p style="margin:14px 0 0"><b>${esc(B.uraianSetor(t, peta(), atur))}</b></p>` : ''}
+    ${jenis === 'lain' ? radio('arah', 'Uang', [['masuk','Masuk'],['keluar','Keluar']], t.arah) : ''}
+    ${jenis === 'barang' || jenis === 'sewa' ? `<div id="blokPkp">${radio('penyedia', 'Penyedia', [['pkp','PKP (ada faktur pajak)'],['non','Bukan PKP']], t.penyedia)}<p class="galat" id="gPenyedia" aria-live="polite"></p></div>` : ''}
+    ${jenis === 'jasa' ? radio('ska', 'Sertifikat (SKA)', [['ada','Punya, 3,5%'],['tidak','Tidak punya, 6%']], t.ska) + '<p class="galat" id="gSka" aria-live="polite"></p>' : ''}
+    ${jenis === 'honor' ? radio('penerima', 'Penerima', [['non','Bukan PNS'],['pns','PNS']], t.penerima) + `<div id="blokGol">${radio('golongan', 'Golongan', ['I','II','III','IV'].map(x => [x, x]), t.golongan)}</div>` : ''}
+    ${jenis === 'upah' ? radio('periode', 'Dibayar', [['harian','Harian'],['mingguan','Mingguan'],['bulanan','Bulanan']], t.periode) + `<div class="dua"><div><label for="upahHari">Upah per hari</label>${inRp('upahHari', t.upahHari)}</div><div id="blokHari"><label for="jumlahHari">Hari kerja</label><input type="number" id="jumlahHari" name="jumlahHari" min="1" max="31" inputmode="numeric" value="${esc(t.jumlahHari || '')}"></div></div><div id="blokPtkp"><label for="ptkp">Status PTKP</label><select id="ptkp" name="ptkp">${Object.keys(B.PTKP).sort().reverse().map(k => `<option ${k === t.ptkp ? 'selected' : ''} value="${k}">${k} (${k[0] === 'T' ? 'tidak kawin' : 'kawin'}, ${k.slice(-1)} tanggungan)</option>`).join('')}</select></div><p class="galat" id="gNilai" aria-live="polite"></p><p class="redup">Satu orang satu catatan.</p>`
+      : `<label for="nilai">${{barang:'Total di nota',sewa:'Total di nota',konsumsi:'Total di nota',jasa:'Nilai yang dibayar (sebelum dipotong pajak)',honor:'Honor sebelum dipotong pajak',setor:'Nilai yang disetor'}[jenis] || 'Nilai'}</label>${inRp('nilai', t.nilai)}<p class="galat" id="gNilai" aria-live="polite"></p>`}
+    ${belanja || jenis === 'setor' || jenis === 'lain' ? radio('kas', 'Cara bayar', [['tunai','Tunai'],['bank','Transfer bank']], t.kas) : ''}
+    ${belanja || jenis === 'setor' ? `<div id="blokAdm"><label for="adm">Biaya admin <span class="redup">kosongkan jika tidak ada</span></label>${inRp('adm', t.adm)}</div>` : ''}
+    ${jenis === 'setor' ? `<label for="ntpn">${t.pajak === 'Pajak Daerah' ? 'NTPD' : 'NTPN'} <span class="redup">16 huruf dan angka di bukti setor</span></label><input id="ntpn" name="ntpn" value="${esc(t.ntpn)}" autocapitalize="characters" autocomplete="off" maxlength="40"><p class="galat" id="gNtpn" aria-live="polite"></p>` : ''}
+    ${jenis === 'barang' || jenis === 'sewa' ? `<label class="centang" id="blokSudah"><input type="checkbox" name="ppnSudah" ${t.ppnSudah ? 'checked' : ''}><span>PPN sudah dipungut penyedia (faktur pajak kode 01)</span></label>` : ''}
+   </div>
+   ${belanja ? '<div class="kartu"><h2>Pajak</h2><div id="hasil" aria-live="polite"></div><div id="noPajak"></div></div>' : ''}
+   <p class="galat" id="gUmum" aria-live="polite"></p>
+   <button class="utama lebar" id="simpan">Simpan</button>${lama ? '<button type="button" class="lebar bahaya" id="hapus">Hapus transaksi</button>' : '<button type="button" class="lebar" id="simpanLagi">Simpan dan catat lagi</button>'}</form>`;
+  const f = $('#f'), v = n => { const e = f.elements[n]; return e ? e.value : undefined; };
+  pasangRp(f); pasangContoh();
+  const ambil = () => { ['tgl','uraian','tempat','penyedia','ska','penerima','golongan','periode','ptkp','kas','arah','noBukti','ntpn'].forEach(k => { const x = v(k); if (x !== undefined) t[k] = x.trim(); }); ['nilai','adm','upahHari'].forEach(k => { if (f.elements[k]) t[k] = bacaRp(v(k)); }); if (f.elements.jumlahHari) t.jumlahHari = +v('jumlahHari') || 0; if (f.elements.ppnSudah) t.ppnSudah = f.elements.ppnSudah.checked;
+    if (jenis === 'terima') t.kas = 'bank'; if (t.periode === 'harian') t.jumlahHari = 1; };
+  let sidik = '';
+  function segar() {
+    ambil(); const siplah = t.jenis === 'barang' && t.tempat === 'siplah';
+    const tamp = (s, y) => { const e = $(s); if (e) e.hidden = !y; if (e && e.classList.contains('centang')) e.style.display = y ? '' : 'none'; };
+    tamp('#blokPkp', !siplah); tamp('#blokGol', t.penerima === 'pns'); tamp('#blokHari', t.periode !== 'harian'); tamp('#blokPtkp', t.periode === 'bulanan'); tamp('#blokAdm', t.kas === 'bank' || jenis === 'setor');
+    const h = belanja ? B.hitung(t, atur) : null, polos = belanja ? B.hitung(Object.assign({}, t, {ubah:null, ppnSudah:false}), atur) : null;
+    tamp('#blokSudah', !!(polos && t.penyedia === 'pkp' && polos.pajak.some(p => p.jenis === 'PPN')));
+    if (!nomorManual && t.tgl) { t.noBukti = f.elements.noBukti.value = B.nomorBerikut(trx, B.kodeBawaan(t, atur), t.tgl.slice(0,7), t.id); }
+    if (h) { const kosong = !h.belanja || ((jenis === 'barang' && !siplah || jenis === 'sewa') && !t.penyedia) || (jenis === 'jasa' && !t.ska);
+      $('#hasil').innerHTML = kosong ? '<p class="redup" style="margin:0">Lengkapi isian di atas, pajaknya dihitung otomatis.</p>' : h.pajak.map(p => `<div class="baris"><span>${B.NAMA_PAJAK[p.jenis]} ${p.manual ? '(diubah)' : B.persen(p.tarif)}</span><b>${B.angka(p.nilai)}</b></div>`).join('') + `<div class="baris"><span>Dicatat sebagai belanja</span><b>${B.angka(h.belanja)}</b></div><div class="baris"><span><b>Dibayar ke penerima</b></span><b>${B.angka(h.bayar)}</b></div>` + (h.info ? `<p class="redup">${esc(h.info)}</p>` : '') + (h.peringatan ? `<div class="kotak awas">${esc(h.peringatan)}</div>` : '');
+      const pj = kosong ? [] : h.pajak, sd = pj.map(p => p.jenis).join(); if (sd !== sidik) { sidik = sd;
+        $('#noPajak').innerHTML = pj.length ? `<details ${lama ? 'open' : ''}><summary>Nomor bukti pajak dan ubah nilai</summary>${pj.map((p, i) => `<label for="np${i}">${p.jenis === 'PPN' ? 'Nomor faktur pajak' : 'Nomor bukti ' + B.NAMA_PAJAK[p.jenis]}</label><input id="np${i}" data-np="${p.jenis}" value="${esc((t.noPajak || {})[p.jenis])}" autocomplete="off"><label for="up${i}">Nilai ${B.NAMA_PAJAK[p.jenis]} <span class="redup">isi hanya jika berbeda dari hitungan</span></label><input id="up${i}" data-up="${p.jenis}" inputmode="numeric" placeholder="Otomatis" value="${(t.ubah || {})[p.jenis] != null ? B.angka(t.ubah[p.jenis]) || '0' : ''}">`).join('')}</details>` : '';
+        $$('[data-np]').forEach(e => e.oninput = () => { (t.noPajak = t.noPajak || {})[e.dataset.np] = e.value.trim(); });
+        $$('[data-up]').forEach(e => e.oninput = () => { const n = e.value.replace(/\D/g, ''); t.ubah = t.ubah || {}; if (n === '') { delete t.ubah[e.dataset.up]; e.value = ''; } else { t.ubah[e.dataset.up] = +n; e.value = B.angka(+n) || '0'; } segar(); }); } }
+  }
+  f.elements.noBukti.addEventListener('input', () => { nomorManual = f.elements.noBukti.value.trim() !== ''; });
+  f.addEventListener('input', e => { kotor = true; $$('.galat', f).forEach(g => g.textContent = ''); if (!e.target.dataset.np && !e.target.dataset.up && e.target.id !== 'noBukti') segar(); });
+  f.addEventListener('change', e => { if (e.target.type !== 'file' && !e.target.dataset.np && !e.target.dataset.up && !e.target.dataset.lb) segar(); });
+  f.addEventListener('focusout', e => { if (e.target.id === 'noBukti' && !e.target.value.trim()) segar(); });
+  /* foto */
+  const gambarFoto = () => { urlFoto.forEach(URL.revokeObjectURL); urlFoto = fotos.map(x => URL.createObjectURL(x.blob)); $('#foto').innerHTML = fotos.map((x, i) => `<figure><img src="${urlFoto[i]}" alt="Foto bukti ${i+1}"><select data-lb="${i}" aria-label="Jenis foto ${i+1}">${LABEL.map(l => `<option ${l === x.label ? 'selected' : ''}>${l}</option>`).join('')}</select><button type="button" data-hf="${i}">Hapus foto</button></figure>`).join('');
+    $('#stFoto').textContent = fotos.length ? fotos.length + ' foto' : 'Foto boleh ditambahkan nanti.';
+    $$('[data-lb]').forEach(s => s.onchange = () => { fotos[+s.dataset.lb].label = s.value; kotor = true; }); $$('[data-hf]').forEach(b => b.onclick = async () => { if (await yakin('Hapus foto ini?', 'Foto dihapus setelah transaksi disimpan.', 'Hapus foto', true)) { const [x] = fotos.splice(+b.dataset.hf, 1); hapusFoto.push(x.id); kotor = true; gambarFoto(); } }); };
+  const terimaFoto = async e => { const fs = [...e.target.files]; e.target.value = ''; for (const x of fs) { sibuk++; $('#stFoto').textContent = 'Mengecilkan foto…'; try { const k = await kecilkan(x); fotos.push(Object.assign({id:uid(), trx:t.id, urut:Date.now() + fotos.length, label:jenis === 'setor' ? 'Bukti pajak' : fotos.length ? 'Lainnya' : LABEL[0]}, k)); kotor = true; } catch (er) { pesan('Foto tidak bisa dibaca. Gunakan JPG atau PNG.'); } sibuk--; } if ($('#foto')) gambarFoto(); };
+  $('#kamera').onclick = () => $('#fk').click(); $('#galeri').onclick = () => $('#fg').click(); $('#fk').onchange = $('#fg').onchange = terimaFoto;
+  if (fotos.length) gambarFoto(); segar();
+  /* simpan */
+  let menyimpan = false;
+  async function simpan(lagi) {
+    if (menyimpan) return; if (sibuk) return pesan('Tunggu, foto masih diproses.'); segar(); $$('.galat', f).forEach(g => g.textContent = '');
+    const g = (id, s, fok) => { $(id).textContent = s; if (!salah) { salah = true; const e = f.elements[fok]; if (e) (e.length && !e.tagName ? e[0] : e).focus(); } }; let salah = false;
+    if (!/^\d{4}-\d\d-\d\d$/.test(t.tgl)) g('#gTgl', 'Isi tanggal transaksi.', 'tgl'); else if (t.tgl > hariIni() && !atur.contoh) g('#gTgl', 'Tanggal belum terjadi. Periksa lagi.', 'tgl'); else if (atur.awal && atur.awal.bulan && t.tgl < atur.awal.bulan + '-01') g('#gTgl', 'Tanggal sebelum bulan mulai (' + B.namaBulan(atur.awal.bulan) + ').', 'tgl');
+    const kembar = t.noBukti && trx.find(x => x.id !== t.id && x.noBukti === t.noBukti); if (!salah && kembar) g('#gTgl', 'Nomor bukti ' + t.noBukti + ' sudah dipakai.', 'noBukti');
+    if ($('#gUraian') && !t.uraian) g('#gUraian', 'Isi uraian transaksi.', 'uraian');
+    const siplah = jenis === 'barang' && t.tempat === 'siplah'; if ($('#gPenyedia') && !siplah && !t.penyedia) g('#gPenyedia', 'Pilih PKP atau bukan PKP.', 'penyedia');
+    if (jenis === 'jasa' && !t.ska) g('#gSka', 'Pilih punya SKA atau tidak.', 'ska');
+    const nilai = belanja ? B.hitung(t, atur).belanja : t.nilai; if (!(nilai > 0)) g('#gNilai', jenis === 'upah' ? 'Isi upah per hari dan jumlah hari kerja.' : 'Isi nilainya.', jenis === 'upah' ? 'upahHari' : 'nilai');
+    if (jenis === 'upah' && t.jumlahHari > 31) g('#gNilai', 'Hari kerja paling banyak 31.', 'jumlahHari');
+    if (belanja && B.hitung(t, atur).bayar < 0) g('#gUmum', 'Pajak lebih besar dari nilai belanja. Periksa nilai pajak.', 'nilai');
+    if (jenis === 'setor') { const r = trx.find(x => x.id === t.ref); if (t.nilai > sisa) g('#gNilai', 'Lebih besar dari pajak yang belum disetor (' + B.rp(sisa) + ').', 'nilai'); if (r && t.tgl < r.tgl) g('#gTgl', 'Tanggal setor sebelum tanggal transaksinya (' + B.tglPendek(r.tgl) + ').', 'tgl'); if (t.ntpn && !/^[A-Za-z0-9]{16}$/.test(t.ntpn)) g('#gNtpn', 'Harus 16 huruf dan angka. Salin persis dari bukti setor, atau kosongkan dulu.', 'ntpn'); }
+    if (lama && jenis !== 'setor') { const st = trx.filter(x => x.jenis === 'setor' && x.ref === t.id), pj = Object.fromEntries((belanja ? B.hitung(t, atur).pajak : []).map(p => [p.jenis, p.nilai])), jml = {}; st.forEach(x => jml[x.pajak] = (jml[x.pajak] || 0) + x.nilai); const k = Object.keys(jml).find(p => jml[p] > (pj[p] || 0)); if (k) g('#gUmum', B.NAMA_PAJAK[k] + ' transaksi ini sudah dicatat disetor ' + B.rp(jml[k]) + '. Ubah atau hapus catatan setornya dulu.', 'nilai'); if (st.some(x => x.tgl < t.tgl)) g('#gTgl', 'Pajaknya sudah disetor sebelum tanggal ini.', 'tgl'); }
+    if (salah) return;
+    if (t.kas !== 'bank' && jenis !== 'setor') t.adm = 0; if (t.ntpn) t.ntpn = t.ntpn.toUpperCase(); if (t.ubah) { const ada = B.hitung(t, atur).pajak.map(p => p.jenis); Object.keys(t.ubah).forEach(k => { if (!ada.includes(k)) delete t.ubah[k]; }); }
+    menyimpan = true;
+    try { await kerja(['trx','foto'], 'readwrite', x => { x.objectStore('trx').put(t); fotos.forEach(y => x.objectStore('foto').put(y)); hapusFoto.forEach(y => x.objectStore('foto').delete(y)); }); } catch (e) { menyimpan = false; return pesan(e && e.name === 'QuotaExceededError' ? 'Memori perangkat penuh. Kosongkan ruang lalu simpan lagi.' : 'Gagal menyimpan. Coba lagi.'); }
+    kotor = false; if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); bulan = t.tgl.slice(0,7); await muat(); bulan = t.tgl.slice(0,7); pesan('Tersimpan: ' + (t.noBukti || ''));
+    if (lagi) { if (jenis === 'setor') location.hash = '#/pajak'; else { tampil(); scrollTo(0, 0); } } else location.hash = '#/transaksi';
+  }
+  f.onsubmit = e => { e.preventDefault(); simpan(false); }; const sl = $('#simpanLagi'); if (sl) sl.onclick = () => simpan(true);
+  const hp = $('#hapus'); if (hp) hp.onclick = async () => { if (trx.some(x => x.jenis === 'setor' && x.ref === t.id)) return $('#gUmum').textContent = 'Pajak transaksi ini sudah dicatat disetor. Hapus catatan setornya dulu.';
+    if (await yakin('Hapus transaksi ' + (t.noBukti || '') + '?', 'Catatan dan fotonya dihapus dan tidak bisa dikembalikan.', 'Hapus', true)) { const fs = await fotoDari(t.id); await kerja(['trx','foto'], 'readwrite', x => { x.objectStore('trx').delete(t.id); fs.forEach(y => x.objectStore('foto').delete(y.id)); }); kotor = false; await muat(); location.hash = '#/transaksi'; pesan('Transaksi dihapus.'); } };
+}
+async function kecilkan(file) {
+  const u = URL.createObjectURL(file);
+  try { const im = new Image(); im.src = u; await im.decode(); const maks = 1600, r = Math.min(1, maks / Math.max(im.naturalWidth, im.naturalHeight)), w = Math.max(1, Math.round(im.naturalWidth * r)), h = Math.max(1, Math.round(im.naturalHeight * r)), c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); x.drawImage(im, 0, 0, w, h);
+    const blob = await new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(new Error('gagal')), 'image/jpeg', .75)); return {blob, w, h}; } finally { URL.revokeObjectURL(u); }
+}
+
+/* ---------- Buku ---------- */
+function buku(k) {
+  const N = {bku:'Buku Kas Umum', bb:'Buku Bank', bpkt:'Buku Pembantu Kas Tunai', bpp:'Buku Pembantu Pajak'}; if (!N[k]) k = 'bku';
+  kepala(N[k], B.namaBulan(bulan)); menu('buku'); const s = B.susun(trx, atur, bulan), q = s[k], a = n => n ? B.angka(n) : '-', x = t => `<tr><td>${B.tglPendek(t.tgl)}</td><td>${esc(t.uraian)}</td><td>${esc(t.bukti)}</td>`;
+  isi.innerHTML = `<nav class="tab" style="position:static;border:0;background:none" aria-label="Pilih buku">${Object.keys(N).map(i => `<a style="font-size:15px;min-height:0;max-width:none" href="#/buku/${i}" ${i === k ? 'aria-current="page"' : ''}>${i.toUpperCase()}</a>`).join('')}</nav>${pilihBulan()}
+  <div class="gulir" style="margin-top:12px" tabindex="0" aria-label="Tabel ${N[k]}, geser ke samping"><table><thead><tr><th>Tanggal</th><th>Uraian</th><th>No. bukti</th>${k === 'bpp' ? '<th>Nomor pajak</th>' : ''}<th class="k">Penerimaan</th><th class="k">Pengeluaran</th><th class="k">Saldo</th></tr></thead><tbody>${q.rows.map(t => x(t) + (k === 'bpp' ? `<td>${esc(t.jenisBukti)}<br>${esc(t.noPajak) || '<span class="minus">belum diisi</span>'}</td>` : '') + `<td class="k">${a(t.masuk)}</td><td class="k">${a(t.keluar)}</td><td class="k ${t.saldo < 0 ? 'minus' : ''}">${a(t.saldo)}</td></tr>`).join('') || '<tr><td colspan="7">Belum ada catatan di bulan ini.</td></tr>'}</tbody><tfoot><tr><td colspan="${k === 'bpp' ? 4 : 3}">Total</td><td class="k">${a(q.masuk)}</td><td class="k">${a(q.keluar)}</td><td class="k">${a(q.saldo)}</td></tr></tfoot></table></div>
+  ${k === 'bku' ? `<div class="kartu" style="margin-top:12px"><div class="baris"><span>Saldo bank</span><b>${B.rp(s.bb.saldo)}</b></div><div class="baris"><span>Saldo kas tunai</span><b>${B.rp(s.bpkt.saldo)}</b></div><div class="baris"><span>Perbedaan</span><b>${B.rp(s.beda)}</b></div><div class="baris"><span>Pajak belum disetor</span><b>${B.rp(s.bpp.saldo)}</b></div></div>` : ''}`; pasangBulan();
+}
+
+/* ---------- Laporan ---------- */
+const berkas = s => (atur.nama || 'Sekolah').replace(/[^A-Za-z0-9 -]/g, '').trim().replace(/\s+/g, '-') + '_' + s;
+function hasilBerkas(blob, nama, judul) {
+  const u = URL.createObjectURL(blob), fl = new File([blob], nama, {type:blob.type}), bagi = navigator.canShare && navigator.canShare({files:[fl]}), mb = (blob.size / 1048576).toFixed(1).replace('.', ',');
+  return dialog(`<h2>${esc(judul)} siap</h2><p class="redup" style="overflow-wrap:anywhere">${esc(nama)} (${mb} MB)</p><a class="tombol utama lebar" href="${u}" download="${esc(nama)}">Unduh</a>${bagi ? '<button class="lebar" id="bagi">Bagikan (WhatsApp, Drive)</button>' : ''}<button class="lebar" data-nilai="">Tutup</button>`, d => { const b = $('#bagi', d); if (b) b.onclick = () => navigator.share({files:[fl]}).catch(() => {}); }).then(() => setTimeout(() => URL.revokeObjectURL(u), 60000));
+}
+function laporan() {
+  kepala('Tutup buku dan PDF', B.namaBulan(bulan)); menu('laporan'); const s = B.susun(trx, atur, bulan), c = tutup[bulan] || {}, m = B.periksa(trx, atur, bulan, jmlFoto, hariIni()), n = trx.filter(t => t.tgl.slice(0,7) === bulan).length;
+  const cek = (v, a) => v == null ? '<span class="redup">Belum dicek</span>' : v === a ? '<span class="masuk">Cocok</span>' : `<span class="minus">Selisih ${B.rp(Math.abs(v - a))}</span>`;
+  isi.innerHTML = spandukContoh() + pilihBulan() + `<div class="kartu" style="margin-top:12px"><h2>Cocokkan saldo</h2>
+   <label for="rk">Saldo akhir di rekening koran</label>${inRp('rk', c.rk)}<p style="margin:6px 0 0">Buku Bank ${B.rp(s.bb.saldo)}. <b id="hrk" aria-live="polite">${cek(c.rk, s.bb.saldo)}</b></p>
+   <label for="kf">Uang tunai yang ada (dihitung)</label>${inRp('kf', c.kf)}<p style="margin:6px 0 0">BPKT ${B.rp(s.bpkt.saldo)}. <b id="hkf" aria-live="polite">${cek(c.kf, s.bpkt.saldo)}</b></p></div>
+   ${m.length ? `<div class="kartu"><h2>Perlu dilengkapi (${m.length})</h2><ul class="daftar">${m.map(x => { const i = `<span class="${x.berat ? 'minus' : ''}">${esc(x.teks)}</span>`; return `<li><a href="#/${x.pajak ? 'pajak' : x.id ? 'ubah/' + encodeURIComponent(x.id) : 'laporan'}">${i}</a></li>`; }).join('')}</ul></div>` : n ? '<div class="kotak ok">Nomor bukti, foto, dan bukti pajak bulan ini sudah lengkap.</div>' : ''}
+   <div class="kartu"><h2>Buat PDF ${B.namaBulan(bulan)}</h2><button class="lebar utama" data-p="keuangan">PDF Keuangan (BKU, BB, BPKT)</button><button class="lebar utama" data-p="bpp">PDF BPP</button><button class="lebar utama" data-p="bukti">PDF Bukti (foto nota)</button><p class="redup">Cetak PDF Keuangan dan BPP, minta tanda tangan dan stempel, lalu pindai sebelum diunggah ke RevitSD.</p></div>`;
+  pasangBulan(); pasangRp(isi); pasangContoh();
+  [['rk', s.bb.saldo],['kf', s.bpkt.saldo]].forEach(([k, a]) => $('#' + k).addEventListener('input', e => { const x = e.target.value.trim(); tutup[bulan] = Object.assign({}, tutup[bulan], {[k]: x === '' ? null : bacaRp(x)}); $('#h' + k).innerHTML = cek(tutup[bulan][k], a); simpanMeta('tutup', tutup).catch(() => pesan('Gagal menyimpan.')); }));
+  $$('[data-p]').forEach(b => b.onclick = async () => { const p = b.dataset.p, asli = b.textContent; b.disabled = true; b.textContent = 'Membuat PDF…';
+    try { await new Promise(r => setTimeout(r, 30));
+      const bl = p === 'bukti' ? await BukuPDF.bukti(trx, atur, bulan, async (id, cuma) => { if (cuma) return {length:jmlFoto[id] || 0}; const a = []; for (const x of await fotoDari(id)) a.push({data:new Uint8Array(await x.blob.arrayBuffer()), w:x.w, h:x.h, label:x.label}); return a; }, (i, t) => { b.textContent = 'Menyusun bukti ' + i + ' dari ' + t + '…'; }) : BukuPDF[p](trx, atur, bulan);
+      await hasilBerkas(bl, berkas({keuangan:'Keuangan', bpp:'BPP', bukti:'Bukti'}[p] + '_' + bulan) + '.pdf', {keuangan:'PDF Keuangan', bpp:'PDF BPP', bukti:'PDF Bukti'}[p]);
+    } catch (e) { console.error(e); pesan('PDF gagal dibuat. Tutup aplikasi lain lalu coba lagi.'); } b.disabled = false; b.textContent = asli; });
+}
+
+/* ---------- Data sekolah ---------- */
+function aturan() {
+  kepala('Data sekolah', '', ''); menu(''); const a = atur, w = a.awal || {}, i = (k, l, x) => `<label for="${k}">${l}</label><input id="${k}" name="${k}" value="${esc(a[k])}" autocomplete="off" ${x || ''}>`;
+  isi.innerHTML = spandukContoh() + `<form id="f" novalidate><div class="kartu">${i('nama','Nama sekolah','placeholder="UPT SD Negeri ..."')}<p class="galat" id="gNama" aria-live="polite"></p>${i('npsn','NPSN','inputmode="numeric"')}${i('kota','Tempat tanda tangan','placeholder="Pinrang"')}${radio('status','Status sekolah',[['negeri','Negeri'],['swasta','Swasta']],a.status || 'negeri')}</div>
+  <div class="kartu"><h2>Penanda tangan</h2>${i('ks','Kepala sekolah')}${i('nipKs','NIP kepala sekolah','inputmode="numeric"')}${i('ketua','Ketua P2SP')}${i('bendahara','Bendahara')}${i('nipBendahara','NIP bendahara','inputmode="numeric"')}</div>
+  <div class="kartu"><details ${w.bulan ? 'open' : ''}><summary>Mulai di tengah jalan (opsional)</summary><p class="redup">Isi hanya jika buku bulan sebelumnya sudah selesai dan tidak dicatat ulang di sini.</p><label for="wb">Mulai mencatat dari bulan</label><input type="month" id="wb" value="${esc(w.bulan)}" placeholder="2026-12"><p class="galat" id="gAwal" aria-live="polite"></p><label for="wk">Saldo bank bulan sebelumnya</label>${inRp('wk', w.bank)}<label for="wt">Saldo kas tunai bulan sebelumnya</label>${inRp('wt', w.tunai)}<p class="label">Pajak yang belum disetor</p>${B.PAJAK.map((p, n) => `<label for="w${n}">${B.NAMA_PAJAK[p]}</label>${inRp('w' + n, (w.pajak || {})[p])}`).join('')}</details></div>
+  <button class="utama lebar">Simpan</button></form>`; pasangRp(isi); pasangContoh(); const f = $('#f'); f.oninput = () => { kotor = true; };
+  f.onsubmit = async e => { e.preventDefault(); const n = Object.assign({}, atur); ['nama','npsn','kota','ks','nipKs','ketua','bendahara','nipBendahara'].forEach(k => n[k] = f.elements[k].value.trim()); n.status = f.elements.status.value; if (!n.nama) { $('#gNama').textContent = 'Isi nama sekolah.'; return f.elements.nama.focus(); }
+    const wb = $('#wb').value.trim(), nl = {bulan:wb, bank:bacaRp($('#wk').value), tunai:bacaRp($('#wt').value), pajak:{}}; B.PAJAK.forEach((p, x) => { const v = bacaRp($('#w' + x).value); if (v) nl.pajak[p] = v; }); const ada = nl.bank || nl.tunai || Object.keys(nl.pajak).length; const tolak = s => { $('#gAwal').textContent = s; $('#wb').focus(); };
+    if (ada && !wb) return tolak('Isi bulan mulai.'); if (wb && !/^\d{4}-(0[1-9]|1[0-2])$/.test(wb)) return tolak('Tulis seperti 2026-12.'); if (wb && trx.some(t => t.tgl.slice(0,7) < wb)) return tolak('Sudah ada transaksi sebelum bulan ini.');
+    if (wb) n.awal = nl; else delete n.awal; await simpanMeta('atur', n); kotor = false; await muat(); pesan('Data sekolah tersimpan.'); location.hash = '#/'; };
+}
+
+/* ---------- Cadangan ---------- */
+const keB64 = b => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => no(r.error); r.readAsDataURL(b); });
+function cadangan() {
+  kepala('Cadangan data', '', ''); menu('');
+  isi.innerHTML = `<div class="kartu"><h2>Buat cadangan</h2><p>Simpan satu file berisi semua catatan dan foto. Kirim ke email, Drive, atau fasilitator, supaya data aman jika HP hilang atau rusak.</p><button class="utama lebar" id="buat">Cadangkan dengan foto</button><button class="lebar" id="buatT">Cadangkan tanpa foto</button><p class="redup">File berisi data keuangan sekolah. Kirim hanya ke orang yang berhak.</p></div><div class="kartu"><h2>Pulihkan</h2><p>Buka file cadangan di perangkat ini. Data yang ada sekarang akan diganti.</p><button class="lebar" id="pulih">Pilih file cadangan</button><input type="file" id="fp" hidden></div>${trx.length || atur.nama ? '<div class="kartu"><h2>Hapus semua data</h2><p>Buat cadangan dulu sebelum menghapus.</p><button class="lebar bahaya" id="habis">Hapus semua data</button></div>' : ''}`;
+  const buat = async (b, foto) => { const asli = b.textContent; b.disabled = true; b.textContent = 'Menyusun cadangan…';
+    try { const bag = [JSON.stringify({aplikasi:'buku-revitalisasi', versi:1, dibuat:new Date().toISOString(), denganFoto:foto, atur, tutup, trx}).slice(0, -1) + ',"foto":[']; let n = 0;
+      if (foto) for (const t of trx) for (const x of await fotoDari(t.id)) bag.push((n++ ? ',' : '') + JSON.stringify({id:x.id, trx:x.trx, urut:x.urut, label:x.label, w:x.w, h:x.h, data:await keB64(x.blob)}));
+      bag.push(']}'); const nm = berkas('Cadangan_' + hariIni() + (foto ? '' : '_tanpa-foto')) + '.txt'; await hasilBerkas(new Blob(bag, {type:'text/plain'}), nm, 'Cadangan'); if (foto || !n && !Object.keys(jmlFoto).length) { atur.cadangan = hariIni(); await simpanMeta('atur', atur); } } catch (e) { console.error(e); pesan('Cadangan gagal dibuat.'); } b.disabled = false; b.textContent = asli; };
+  $('#buat').onclick = e => buat(e.target, true); $('#buatT').onclick = e => buat(e.target, false);
+  $('#pulih').onclick = () => $('#fp').click(); $('#fp').onchange = async e => { const fl = e.target.files[0]; e.target.value = ''; if (!fl) return; let d;
+    try { d = JSON.parse(await fl.text()); d = periksaCadangan(d); } catch (x) { return pesan('File ini bukan cadangan Buku Revitalisasi atau rusak.'); }
+    if (!await yakin('Pulihkan cadangan?', (d.atur.nama || 'Tanpa nama') + ': ' + d.trx.length + ' transaksi dan ' + d.foto.length + ' foto. ' + (trx.length ? 'Data sekarang (' + trx.length + ' transaksi) akan diganti.' : ''), 'Pulihkan', !!trx.length)) return;
+    try { await kerja(['trx','foto','meta'], 'readwrite', t => { ['trx','foto','meta'].forEach(s => t.objectStore(s).clear()); d.trx.forEach(x => t.objectStore('trx').put(x)); d.foto.forEach(x => t.objectStore('foto').put(x)); t.objectStore('meta').put(d.atur, 'atur'); t.objectStore('meta').put(d.tutup, 'tutup'); }); bulan = ''; await muat(); location.hash = '#/'; pesan('Cadangan dipulihkan.'); } catch (x) { console.error(x); pesan('Gagal memulihkan. Data lama tidak berubah.'); } };
+  const h = $('#habis'); if (h) h.onclick = async () => { if (await yakin('Hapus semua data?', trx.length + ' transaksi dan semua foto dihapus dari perangkat ini dan tidak bisa dikembalikan.', 'Hapus semua', true)) { await kosongkan(); location.hash = '#/'; pesan('Semua data dihapus.'); } };
+}
+function periksaCadangan(d) {
+  if (!d || d.aplikasi !== 'buku-revitalisasi' || !Array.isArray(d.trx)) throw new Error('format');
+  const ids = new Set(); d.trx.forEach(t => { if (!t || typeof t.id !== 'string' || !B.JENIS[t.jenis] || !/^\d{4}-\d\d-\d\d$/.test(t.tgl)) throw new Error('transaksi'); ['nilai','adm','upahHari','jumlahHari','urut'].forEach(k => { if (t[k] != null) { t[k] = Number(t[k]); if (!isFinite(t[k])) throw new Error('angka'); } }); ids.add(t.id); });
+  const foto = (d.foto || []).filter(x => x && ids.has(x.trx)).map(x => { const m = /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(x.data); if (!m) throw new Error('foto'); const s = atob(m[1]), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return {id:String(x.id), trx:x.trx, urut:Number(x.urut) || 0, label:String(x.label || 'Lainnya'), w:Number(x.w) || 1, h:Number(x.h) || 1, blob:new Blob([u], {type:'image/jpeg'})}; });
+  return {trx:d.trx, foto, atur:d.atur && typeof d.atur === 'object' ? d.atur : {}, tutup:d.tutup && typeof d.tutup === 'object' ? d.tutup : {}};
+}
+
+/* ---------- Navigasi ---------- */
+let hashLama = location.hash;
+async function tampil() {
+  urlFoto.forEach(URL.revokeObjectURL); urlFoto = []; const r = location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
+  try { await ({'':beranda, transaksi, catat, pajak, laporan, atur:aturan, cadangan, buku:() => buku(r[1]), baru:() => formulir(r[1], null, r[2], r[3]), ubah:() => formulir(null, r[1])}[r[0]] || beranda)(); } catch (e) { console.error(e); isi.innerHTML = '<div class="kotak salah">Halaman gagal dibuka. Tutup aplikasi lalu buka lagi. Data Anda tidak hilang.</div>'; }
+}
+addEventListener('hashchange', async () => { if ($('#dialog').open) $('#dialog').close();
+  if (kotor) { const tuju = location.hash; const y = await yakin('Isian belum disimpan', 'Kalau keluar sekarang, isian dan foto baru di halaman ini hilang.', 'Keluar tanpa menyimpan', true); if (!y) { history.replaceState(null, '', hashLama || '#/'); return; } kotor = false; }
+  hashLama = location.hash; await tampil(); scrollTo(0, 0); isi.focus({preventScroll:true}); });
+addEventListener('beforeunload', e => { if (kotor) e.preventDefault(); });
+(async () => { try { db = await buka(); await muat(); await tampil(); } catch (e) { console.error(e); kepala('Buku Revitalisasi'); isi.innerHTML = '<div class="kotak salah">Penyimpanan perangkat tidak bisa dibuka. Pakai Chrome biasa, bukan mode samaran.</div>'; }
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {}); })();
+})();

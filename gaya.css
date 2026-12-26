@@ -1,0 +1,72 @@
+:root{--biru:#1f3a68;--biru2:#e8eef8;--tinta:#17233b;--redup:#56627a;--garis:#d5dbe6;--latar:#f2f4f8;--merah:#b3261e;--merah2:#fdecea;--hijau:#1b6b3a;--hijau2:#e6f4ea;--kuning:#7a4b00;--kuning2:#fff3d6;color-scheme:light}
+*{box-sizing:border-box}
+html{scroll-padding:76px 0 96px;-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--latar);color:var(--tinta);font:16px/1.5 system-ui,-apple-system,Roboto,"Segoe UI",sans-serif;padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+header{background:var(--biru);color:#fff;padding:12px 16px;padding-top:calc(12px + env(safe-area-inset-top));display:flex;gap:8px;align-items:center;min-height:60px;position:sticky;top:0;z-index:3}
+header h1{font-size:18px;margin:0;font-weight:600;line-height:1.25;flex:1;min-width:0;overflow-wrap:anywhere}
+header small{display:block;font-weight:400;font-size:13px;opacity:.85}
+header a{color:#fff;text-decoration:none;font-size:26px;line-height:44px;width:44px;height:44px;text-align:center;margin:-6px 0 -6px -10px;flex:none}
+main{max-width:720px;margin:0 auto;padding:16px;outline:0}
+nav{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--garis);display:flex;justify-content:center;padding-bottom:env(safe-area-inset-bottom);z-index:3}
+nav a{flex:1;max-width:150px;text-align:center;color:var(--redup);text-decoration:none;font-size:12px;padding:8px 2px;min-height:58px}
+nav svg{display:block;margin:0 auto 2px;width:24px;height:24px}
+nav a[aria-current]{color:var(--biru);font-weight:600}
+h2{font-size:17px;margin:24px 0 8px}
+h2:first-child{margin-top:0}
+.kartu{background:#fff;border:1px solid var(--garis);border-radius:10px;padding:16px;margin-bottom:12px}
+.redup{color:var(--redup);font-size:14px}
+.besar{font-size:28px;font-weight:650;font-variant-numeric:tabular-nums;line-height:1.2}
+.baris{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid var(--garis)}
+.baris:first-child{border-top:0}
+.baris b,.nilai{font-variant-numeric:tabular-nums;white-space:nowrap}
+button,.tombol{font:inherit;font-weight:600;border:1px solid var(--biru);background:#fff;color:var(--biru);border-radius:8px;padding:12px 16px;min-height:48px;cursor:pointer;text-decoration:none;display:inline-block;text-align:center}
+.utama{background:var(--biru);color:#fff}
+.bahaya{border-color:var(--merah);color:var(--merah)}
+.lebar{width:100%;display:block;margin-top:8px}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:3px solid #6d9bea;outline-offset:2px}
+button[disabled]{opacity:.55}
+.kotak{border-radius:8px;padding:12px;margin:12px 0;font-size:15px}
+.ok{background:var(--hijau2);color:var(--hijau)}.awas{background:var(--kuning2);color:var(--kuning)}.salah{background:var(--merah2);color:var(--merah)}.info{background:var(--biru2);color:var(--biru)}
+.kotak a{color:inherit;font-weight:600}
+.daftar{list-style:none;padding:0;margin:0;background:#fff;border:1px solid var(--garis);border-radius:10px;overflow:hidden}
+.daftar li+li{border-top:1px solid var(--garis)}
+.daftar a{display:flex;gap:12px;padding:12px 14px;color:inherit;text-decoration:none;align-items:flex-start;min-height:52px}
+.daftar a>span:first-child{flex:1;min-width:0;overflow-wrap:anywhere}
+.daftar .redup{display:block}
+.masuk{color:var(--hijau)}.keluar{color:var(--tinta)}.minus{color:var(--merah)}
+label,.label{display:block;font-size:14px;font-weight:600;margin:14px 0 4px}
+label .redup,.label .redup{font-weight:400}
+input,select,textarea{font:inherit;width:100%;border:1px solid #8b96ab;border-radius:8px;padding:11px 12px;min-height:48px;background:#fff;color:inherit}
+textarea{resize:vertical;min-height:76px}
+.dua{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.pilih{display:flex;flex-wrap:wrap;gap:8px;border:0;padding:0;margin:14px 0 0}
+.pilih legend{font-size:14px;font-weight:600;margin-bottom:4px;padding:0}
+.pilih label{margin:0;flex:1 1 30%;position:relative;font-weight:500;font-size:15px}
+.pilih input{position:absolute;opacity:0;inset:0;height:100%}
+.pilih span{display:flex;align-items:center;justify-content:center;text-align:center;border:1px solid #8b96ab;border-radius:8px;padding:8px;min-height:48px;height:100%;background:#fff}
+.pilih input:checked+span{background:var(--biru);color:#fff;border-color:var(--biru);font-weight:600}
+.pilih input:focus-visible+span{outline:3px solid #6d9bea;outline-offset:2px}
+.centang{display:flex;gap:10px;align-items:flex-start;font-weight:400;font-size:15px}
+.centang input{width:22px;min-height:22px;height:22px;flex:none;margin:1px 0 0}
+.galat{color:var(--merah);font-size:14px;margin:4px 0 0}
+.foto{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:8px}
+.foto figure{margin:0;border:1px solid var(--garis);border-radius:8px;overflow:hidden;background:#fff}
+.foto img{width:100%;height:130px;object-fit:cover;display:block}
+.foto select{border:0;border-top:1px solid var(--garis);border-radius:0;font-size:14px;padding:6px}
+.foto button{width:100%;border:0;border-top:1px solid var(--garis);border-radius:0;min-height:44px;padding:6px;font-size:14px}
+.gulir{overflow-x:auto;background:#fff;border:1px solid var(--garis);border-radius:10px}
+table{border-collapse:collapse;font-size:13px;width:100%;min-width:640px}
+th,td{padding:8px;border-bottom:1px solid var(--garis);text-align:left;vertical-align:top}
+th{background:var(--biru2);white-space:nowrap}
+.k{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+tfoot td{font-weight:700}
+.tab{display:flex;gap:6px;margin:0 0 12px}
+.tab a{flex:1;text-align:center;padding:11px 4px;border:1px solid var(--garis);border-radius:8px;background:#fff;text-decoration:none;color:var(--tinta);font-weight:600;font-size:15px}
+.tab a[aria-current]{background:var(--biru);color:#fff;border-color:var(--biru)}
+#pesan{position:fixed;left:16px;right:16px;bottom:calc(84px + env(safe-area-inset-bottom));max-width:460px;margin:auto;background:#17233b;color:#fff;border-radius:8px;padding:12px 16px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:5}
+#pesan.tampil{opacity:1}
+dialog{border:0;border-radius:12px;padding:20px;width:min(440px,calc(100vw - 32px));color:inherit}
+dialog::backdrop{background:rgba(10,20,40,.5)}
+dialog h2{margin:0 0 8px}
+summary{cursor:pointer;font-weight:600;padding:12px 0;min-height:44px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}

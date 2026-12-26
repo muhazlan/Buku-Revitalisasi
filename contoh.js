@@ -1,0 +1,36 @@
+/* Data latihan (fiktif) dari "Contoh Laporan BKU BPKT BB BPP - Sekolah Negeri", Juli-September 2026. */
+(function (root) {
+const T = [], a = (id, tgl, jenis, noBukti, o) => T.push(Object.assign({id:'c' + id, tgl:'2026-' + tgl, jenis, noBukti, urut:T.length + 1}, o));
+a(1,'07-06','terima','TF-07-001',{nilai:350000000,uraian:'Penerimaan dana tahap 1 (70%)'});
+a(2,'07-07','tarik','CEK-07-001',{nilai:25000000});
+a(3,'07-08','konsumsi','NT-07-001',{nilai:198000,kas:'tunai',uraian:'Pembelian konsumsi dalam box rapat sosialisasi dan pembentukan P2SP dari RM Sederhana'});
+a(4,'07-10','honor','KW-07-001',{nilai:400000,kas:'tunai',penerima:'non',uraian:'Honorarium Ketua P2SP a.n. Andi bulan Juli 2026',noPajak:{'PPH 21':'BP21-2607-0001'}});
+a(5,'07-14','barang','KW-07-002',{nilai:49950000,kas:'bank',adm:6500,tempat:'non',penyedia:'pkp',uraian:'Pembelian semen dari TB Maju Jaya',noPajak:{PPN:'04002600000700001','PPH 22':'BPU-2607-0001'}});
+a('6a','07-15','setor','BPN-07-001',{ref:'c4',pajak:'PPH 21',nilai:10000,adm:5000,kas:'tunai',ntpn:'A4C123B1612DD272'});
+a('6b','07-15','setor','BPN-07-002',{ref:'c5',pajak:'PPN',nilai:4950000,adm:5000,kas:'bank',ntpn:'D1371C17149D4395'});
+a('6c','07-15','setor','BPN-07-003',{ref:'c5',pajak:'PPH 22',nilai:675000,adm:5000,kas:'bank',ntpn:'36B3216FDAEEB975'});
+a(7,'07-20','jasa','KW-07-003',{nilai:7500000,adm:6500,kas:'bank',ska:'tidak',uraian:'Pembayaran jasa perencana kepada Ir. Budi Santoso',noPajak:{'PPH 4':'BPU-2607-0002'}});
+a(8,'07-24','barang','SPL-07-001',{nilai:3330000,kas:'bank',tempat:'siplah',uraian:'Pembelian ATK dari Toko Sinar'});
+a(9,'07-27','setor','BPN-07-004',{ref:'c7',pajak:'PPH 4',nilai:450000,adm:5000,kas:'bank',ntpn:'729FAE923D5A4FD1'});
+a(10,'07-30','upah','KW-07-004',{periode:'mingguan',upahHari:150000,jumlahHari:5,kas:'tunai',uraian:'Upah tukang a.n. Badu Rp150.000/hari',noPajak:{'PPH 21':'BP21-2607-0002 s.d. BP21-2607-0006'}});
+a(11,'07-31','sewa','KW-07-005',{nilai:11100000,adm:6500,kas:'bank',penyedia:'pkp',uraian:'Sewa molen 10 hari dari CV Sumber Alat',noPajak:{PPN:'04002600000700002','PPH 23':'BPU-2607-0003'}});
+a(12,'08-03','tarik','CEK-08-001',{nilai:10000000});
+a('13a','08-05','setor','BPN-08-001',{ref:'c11',pajak:'PPN',nilai:1100000,adm:5000,kas:'bank',ntpn:'2AABFE228F219E9C'});
+a('13b','08-05','setor','BPN-08-002',{ref:'c11',pajak:'PPH 23',nilai:200000,adm:5000,kas:'bank',ntpn:'B0EB53F16947CCF2'});
+a(14,'08-10','barang','NT-08-001',{nilai:1500000,kas:'tunai',tempat:'non',penyedia:'non',uraian:'Pembelian paku dan kawat dari Toko Berkah'});
+a(15,'08-12','upah','KW-08-001',{periode:'bulanan',upahHari:250000,jumlahHari:24,ptkp:'TK/0',adm:6500,kas:'bank',uraian:'Upah mandor a.n. Slamet Rp250.000/hari',noPajak:{'PPH 21':'BP21-2608-0001'}});
+a(16,'08-14','setor','BPN-08-003',{ref:'c15',pajak:'PPH 21',nilai:45000,adm:5000,kas:'bank',ntpn:'5EC84D8DBC742547'});
+a(17,'08-20','konsumsi','NT-08-002',{nilai:187000,kas:'bank',uraian:'Pembelian snack rapat evaluasi dari Toko Roti Lezat'});
+a(18,'08-25','barang','NT-08-003',{nilai:350000,kas:'tunai',tempat:'non',penyedia:'non',uraian:'Fotokopi dan penjilidan laporan dari Fotocopy Jaya'});
+a(19,'08-28','honor','KW-08-002',{nilai:400000,kas:'tunai',penerima:'pns',golongan:'III',uraian:'Honorarium Sekretaris P2SP a.n. Siti bulan Agustus 2026',noPajak:{'PPH 21':'BP21-2608-0002'}});
+a(20,'08-31','setor','BPN-08-004',{ref:'c19',pajak:'PPH 21',nilai:20000,adm:5000,kas:'tunai',ntpn:'70F58904DBA41ECC'});
+a(21,'09-01','terima','TF-09-001',{nilai:150000000,uraian:'Penerimaan dana tahap 2 (30%)'});
+a(22,'09-02','tarik','CEK-09-001',{nilai:5000000});
+a(23,'09-07','barang','SPL-09-001',{nilai:22200000,kas:'bank',tempat:'siplah',uraian:'Pembelian keramik dari TB Maju Jaya'});
+a(24,'09-15','jasa','KW-09-001',{nilai:7500000,adm:6500,kas:'bank',ska:'ada',uraian:'Pembayaran jasa pengawas kepada Ir. Rina Wati',noPajak:{'PPH 4':'BPU-2609-0001'}});
+a(25,'09-18','setor','BPN-09-001',{ref:'c24',pajak:'PPH 4',nilai:262500,adm:5000,kas:'bank',ntpn:'CC3FC1626E53A130'});
+a(26,'09-20','upah','KW-09-002',{periode:'harian',upahHari:200000,jumlahHari:1,kas:'tunai',uraian:'Upah tukang a.n. Joko Rp200.000/hari',noPajak:{'PPH 21':'BP21-2609-0001'}});
+a(27,'09-30','sewa','KW-09-003',{nilai:5550000,adm:6500,kas:'bank',penyedia:'pkp',uraian:'Sewa scaffolding 5 hari dari CV Sumber Alat',noPajak:{PPN:'04002600000900001','PPH 23':'BPU-2609-0002'}});
+const API = {trx:T, atur:{contoh:true, nama:'SD Negeri Contoh 1', npsn:'', kota:'Kota Contoh', status:'negeri', ks:'Drs. Ahmad Fauzi, M.Pd.', ketua:'Hendra Gunawan', bendahara:'Sri Wahyuni, S.Pd.'}};
+if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.Contoh = API;
+})(this);
