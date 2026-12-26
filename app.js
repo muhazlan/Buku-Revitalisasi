@@ -39,7 +39,14 @@ function menu(a) { $('#nav').innerHTML = MENU.map(([h, n, i]) => `<a href="#/${h
 const pilihBulan = () => { const n = {}; trx.forEach(t => { const b = t.tgl.slice(0,7); n[b] = (n[b] || 0) + 1; }); return `<label for="bln">Bulan</label><select id="bln">${pilihanBulan().map(b => `<option value="${b}" ${b === bulan ? 'selected' : ''}>${B.namaBulan(b)} (${n[b] ? n[b] + ' transaksi' : 'kosong'})</option>`).join('')}</select>`; };
 const pasangBulan = () => { const s = $('#bln'); if (s) s.onchange = () => { bulan = s.value; tampil(); }; };
 const bacaRp = s => { const m = String(s).trim().startsWith('-'); const n = parseInt(String(s).replace(/\D/g, ''), 10) || 0; return m ? -n : n; };
-function pasangRp(r) { $$('[data-rp]', r).forEach(i => i.addEventListener('input', () => { const n = i.value.replace(/\D/g, ''); i.value = n ? B.angka(+n) : ''; })); }
+/* Menyusun titik ribuan tanpa memindahkan kursor: kursor dikembalikan ke belakang angka yang sama. */
+function rapikanRp(i, bolehNol) {
+  const s = i.value, p = i.selectionStart == null ? s.length : i.selectionStart, semua = s.replace(/\D/g, ''), d = semua.replace(/^0+(?=\d)/, ''), v = d && (+d || bolehNol) ? B.angka(+d) || '0' : '';
+  let kiri = Math.max(0, s.slice(0, p).replace(/\D/g, '').length - (semua.length - d.length)), k = 0;
+  while (k < v.length && kiri > 0) { if (/\d/.test(v[k])) kiri--; k++; }
+  i.value = v; if (document.activeElement === i) i.setSelectionRange(k, k);
+}
+function pasangRp(r) { $$('[data-rp]', r).forEach(i => i.addEventListener('input', () => rapikanRp(i))); }
 const inRp = (id, v, lain) => `<input id="${id}" name="${id}" data-rp inputmode="numeric" autocomplete="off" value="${v ? B.angka(v) : ''}" placeholder="0" ${lain || ''}>`;
 const radio = (nama, judul, pil, v) => `<fieldset class="pilih"><legend>${judul}</legend>${pil.map(([k, t]) => `<label><input type="radio" name="${nama}" value="${k}" ${v === k ? 'checked' : ''}><span>${t}</span></label>`).join('')}</fieldset>`;
 const spandukContoh = () => atur.contoh ? `<div class="kotak awas"><b>Ini data latihan.</b> Hapus dulu sebelum mencatat data sekolah.<button class="lebar" id="hapusContoh">Hapus data latihan</button></div>` : '';
@@ -152,7 +159,7 @@ async function formulir(jenis, id, ref, pjk) {
       const pj = kosong ? [] : h.pajak, sd = pj.map(p => p.jenis).join(); if (sd !== sidik) { sidik = sd;
         $('#noPajak').innerHTML = pj.length ? `<details ${lama ? 'open' : ''}><summary>Nomor bukti pajak dan ubah nilai</summary>${pj.map((p, i) => `<label for="np${i}">${p.jenis === 'PPN' ? 'Nomor faktur pajak' : 'Nomor bukti ' + B.NAMA_PAJAK[p.jenis]}</label><input id="np${i}" data-np="${p.jenis}" value="${esc((t.noPajak || {})[p.jenis])}" autocomplete="off"><label for="up${i}">Nilai ${B.NAMA_PAJAK[p.jenis]} <span class="redup">isi hanya jika berbeda dari hitungan</span></label><input id="up${i}" data-up="${p.jenis}" inputmode="numeric" placeholder="Otomatis" value="${(t.ubah || {})[p.jenis] != null ? B.angka(t.ubah[p.jenis]) || '0' : ''}">`).join('')}</details>` : '';
         $$('[data-np]').forEach(e => e.oninput = () => { (t.noPajak = t.noPajak || {})[e.dataset.np] = e.value.trim(); });
-        $$('[data-up]').forEach(e => e.oninput = () => { const n = e.value.replace(/\D/g, ''); t.ubah = t.ubah || {}; if (n === '') { delete t.ubah[e.dataset.up]; e.value = ''; } else { t.ubah[e.dataset.up] = +n; e.value = B.angka(+n) || '0'; } segar(); }); } }
+        $$('[data-up]').forEach(e => e.oninput = () => { const n = e.value.replace(/\D/g, ''); t.ubah = t.ubah || {}; if (n === '') { delete t.ubah[e.dataset.up]; e.value = ''; } else { t.ubah[e.dataset.up] = +n; rapikanRp(e, true); } segar(); }); } }
   }
   f.elements.noBukti.addEventListener('input', () => { nomorManual = f.elements.noBukti.value.trim() !== ''; });
   f.addEventListener('input', e => { kotor = true; $$('.galat', f).forEach(g => g.textContent = ''); if (!e.target.dataset.np && !e.target.dataset.up && e.target.id !== 'noBukti') segar(); });
