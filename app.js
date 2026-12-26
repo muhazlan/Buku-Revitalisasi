@@ -241,7 +241,7 @@ function laporan() {
   [['rk', s.bb.saldo],['kf', s.bpkt.saldo]].forEach(([k, a]) => $('#' + k).addEventListener('input', e => { const x = e.target.value.trim(); tutup[bulan] = Object.assign({}, tutup[bulan], {[k]: x === '' ? null : bacaRp(x)}); $('#h' + k).innerHTML = cek(tutup[bulan][k], a); simpanMeta('tutup', tutup).catch(() => pesan('Gagal menyimpan.')); }));
   $$('[data-p]').forEach(b => b.onclick = async () => { const p = b.dataset.p, asli = b.textContent; b.disabled = true; b.textContent = 'Membuat PDF…';
     try { await new Promise(r => setTimeout(r, 30));
-      const bl = p === 'bukti' ? await BukuPDF.bukti(trx, atur, bulan, async (id, cuma) => { if (cuma) return {length:jmlFoto[id] || 0}; const a = []; for (const x of await fotoDari(id)) a.push({data:new Uint8Array(await x.blob.arrayBuffer()), w:x.w, h:x.h, label:x.label}); return a; }, (i, t) => { b.textContent = 'Menyusun bukti ' + i + ' dari ' + t + '…'; }) : BukuPDF[p](trx, atur, bulan);
+      const bl = p === 'bukti' ? await BukuPDF.bukti(trx, atur, bulan, async id => { const a = []; for (const x of await fotoDari(id)) a.push({data:new Uint8Array(await x.blob.arrayBuffer()), w:x.w, h:x.h, label:x.label}); return a; }, (i, t) => { b.textContent = 'Menyusun bukti ' + i + ' dari ' + t + '…'; }) : BukuPDF[p](trx, atur, bulan);
       await lihatPdf(bl, berkas({keuangan:'Keuangan', bpp:'BPP', bukti:'Bukti'}[p] + '_' + bulan) + '.pdf', {keuangan:'PDF Keuangan', bpp:'PDF BPP', bukti:'PDF Bukti'}[p]);
     } catch (e) { console.error(e); pesan('PDF gagal dibuat. Tutup aplikasi lain lalu coba lagi.'); } b.disabled = false; b.textContent = asli; });
 }

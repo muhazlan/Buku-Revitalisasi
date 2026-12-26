@@ -70,37 +70,41 @@ function bpp(trx, atur, bulan) {
 }
 const nilaiTrx = (t, atur) => ['terima','tarik','setor','setorkas','lain'].includes(t.jenis) ? t.nilai : B.hitung(t, atur).belanja;
 const namaTrx = (t, peta, atur) => t.jenis === 'setor' ? B.uraianSetor(t, peta, atur) : t.jenis === 'tarik' ? 'Penarikan tunai dari rekening bank' : t.jenis === 'setorkas' ? 'Penyetoran kas tunai ke rekening bank' : B.uraianUtama(t, B.hitung(t, atur));
+/* Dokumen kertas besar dengan tulisan kecil tetap satu halaman penuh. */
+const PENUH = ['Berita acara', 'Daftar hadir / upah'];
 /* ambilFoto(id) mengembalikan [{data:Uint8Array, w, h, label}] */
 async function bukti(trx, atur, bulan, ambilFoto, lapor) {
   const d = baru('portrait'), isi = B.urut(trx).filter(t => t.tgl.slice(0,7) === bulan), peta = Object.fromEntries(trx.map(t => [t.id, t])), W = d.internal.pageSize.getWidth(), H = d.internal.pageSize.getHeight();
-  const hal = {}, jml = {};
-  /* Halaman daftar dibuat dulu dengan ukuran pasti, lalu diisi nomor halamannya di akhir. */
-  const daftar = () => { judul(d, atur, 'DAFTAR BUKTI TRANSAKSI', bulan);
-    d.autoTable(Object.assign({}, gaya, {startY:36, showFoot:'never', head:[['No','Tanggal','No. Bukti','Uraian','Nilai (Rp)','Foto','Hal.']],
-      body:isi.map((t, i) => [i+1, B.tglPendek(t.tgl), bersih(t.noBukti), bersih(namaTrx(t, peta, atur)), B.angka(nilaiTrx(t, atur)), jml[t.id] == null ? '0' : jml[t.id] || 'Belum ada', hal[t.id] || '-']),
-      columnStyles:{0:{cellWidth:9, halign:'center'},1:{cellWidth:17, halign:'center'},2:{cellWidth:23},4:Object.assign({cellWidth:26},kanan),5:{cellWidth:18, halign:'center'},6:{cellWidth:12, halign:'center'}}})); };
-  const semua = {}; for (const t of isi) { semua[t.id] = (await ambilFoto(t.id, true)).length; jml[t.id] = semua[t.id]; }
-  daftar(); const nDaftar = d.getNumberOfPages();
+  const hal = {}, jml = {}, SELA = 6, LEBAR = (W - 2*L - SELA) / 2; let kosong = true, sel = 4, atas = 14;
+  const halBaru = () => { if (!kosong) d.addPage(); atas = kosong ? 36 : 14; if (kosong) judul(d, atur, 'BUKTI TRANSAKSI', bulan); kosong = false; };
+  /* Satu kotak: keterangan di atas, foto di bawahnya. */
+  const kotak = (t, f, ke, dari, x, y, w, h, besar) => {
+    const u1 = besar ? 9.5 : 7.5, sp = u1 * .42; d.setFont('helvetica','normal').setFontSize(u1);
+    let u = d.splitTextToSize(bersih(namaTrx(t, peta, atur)), w - 5); const maks = besar ? 6 : 2;
+    if (u.length > maks) { u = u.slice(0, maks); let z = u[maks-1]; while (z && d.getTextWidth(z + '...') > w - 5) z = z.slice(0, -1); u[maks-1] = z.trimEnd() + '...'; }
+    const g = besar ? 1.6 : 0, tk = g + 5.5 + sp + 1 + (besar ? u.length : 2) * sp + (t.ntpn ? sp : 0) + 2;
+    d.setDrawColor(...garis).setLineWidth(.15).setFillColor(...biru).rect(x, y, w, tk, 'FD'); d.setTextColor(0).setFont('helvetica','bold').setFontSize(besar ? 13 : 9.5);
+    d.text(bersih(t.noBukti || 'Tanpa nomor'), x + 2.5, y + 4.8 + g).text('Rp' + B.angka(nilaiTrx(t, atur)), x + w - 2.5, y + 4.8 + g, {align:'right'});
+    let b = y + g + 5.3 + sp; d.setFont('helvetica','normal').setFontSize(u1).text(B.tglPendek(t.tgl) + ' | ' + (t.kas === 'tunai' ? 'Tunai' : 'Bank') + ' | ' + bersih(f.label) + (dari > 1 ? ' (' + ke + '/' + dari + ')' : ''), x + 2.5, b);
+    b += sp + .6; u.forEach(z => { d.text(z, x + 2.5, b); b += sp; }); if (t.ntpn) d.text('NTPN: ' + bersih(t.ntpn), x + 2.5, b);
+    const fh = h - tk; d.rect(x, y + tk, w, fh); const r = Math.min((w - 2) / f.w, (fh - 2) / f.h), a = f.w * r, c = f.h * r;
+    d.addImage(f.data, 'JPEG', x + (w - a)/2, y + tk + (fh - c)/2, a, c, undefined, 'FAST');
+  };
   let k = 0;
   for (const t of isi) {
     if (lapor) lapor(++k, isi.length);
-    const fs = await ambilFoto(t.id); if (!fs.length) continue;
-    hal[t.id] = d.getNumberOfPages() + 1;
+    const fs = await ambilFoto(t.id); jml[t.id] = fs.length;
     fs.forEach((f, i) => {
-      d.addPage(); d.setDrawColor(...garis).setFillColor(...biru); 
-      d.setFont('helvetica','normal').setFontSize(9.5);
-      const u = d.splitTextToSize(bersih(namaTrx(t, peta, atur)), W - 2*L - 8), tinggi = 17 + u.length * 4.4 + (t.ntpn ? 5 : 0);
-      d.rect(L, 14, W - 2*L, tinggi, 'FD'); d.setTextColor(0).setFont('helvetica','bold').setFontSize(13).text(bersih(t.noBukti || 'Tanpa nomor'), L + 4, 21);
-      d.setFontSize(11).text('Rp' + B.angka(nilaiTrx(t, atur)), W - L - 4, 21, {align:'right'});
-      d.setFont('helvetica','normal').setFontSize(9.5).text(B.tglPanjang(t.tgl) + '  |  ' + (t.kas === 'tunai' ? 'Tunai' : 'Bank') + '  |  ' + bersih(f.label) + ' (' + (i+1) + ' dari ' + fs.length + ')', L + 4, 27).text(u, L + 4, 32);
-      if (t.ntpn) d.text('NTPN: ' + bersih(t.ntpn), L + 4, 32 + u.length * 4.4 + .5);
-      const y0 = 14 + tinggi + 5, bw = W - 2*L, bh = H - y0 - 14, r = Math.min(bw / f.w, bh / f.h), w = f.w * r, h = f.h * r;
-      d.addImage(f.data, 'JPEG', L + (bw - w)/2, y0, w, h, undefined, 'FAST');
+      if (PENUH.includes(f.label)) { halBaru(); kotak(t, f, i + 1, fs.length, L, atas, W - 2*L, H - atas - 14, true); sel = 4; }
+      else { if (sel > 3) { halBaru(); sel = 0; } const th = (H - atas - 14 - SELA) / 2; kotak(t, f, i + 1, fs.length, L + (sel % 2) * (LEBAR + SELA), atas + (sel > 1 ? th + SELA : 0), LEBAR, th, false); sel++; }
+      if (!hal[t.id]) hal[t.id] = d.getNumberOfPages();
     });
   }
-  d.setPage(1);
-  for (let i = 1; i <= nDaftar; i++) { d.setPage(i); d.setFillColor(255,255,255).rect(0,0,W,H,'F'); }
-  d.setPage(1); daftar();
+  if (!kosong) d.addPage();
+  judul(d, atur, 'DAFTAR BUKTI TRANSAKSI', bulan);
+  d.autoTable(Object.assign({}, gaya, {startY:36, showFoot:'never', head:[['No','Tanggal','No. Bukti','Uraian','Nilai (Rp)','Foto','Hal.']],
+    body:isi.length ? isi.map((t, i) => [i+1, B.tglPendek(t.tgl), bersih(t.noBukti), bersih(namaTrx(t, peta, atur)), B.angka(nilaiTrx(t, atur)), jml[t.id] || 'Belum ada', hal[t.id] || '-']) : [['','','','Tidak ada transaksi','','','']],
+    columnStyles:{0:{cellWidth:9, halign:'center'},1:{cellWidth:17, halign:'center'},2:{cellWidth:23},4:Object.assign({cellWidth:26},kanan),5:{cellWidth:18, halign:'center'},6:{cellWidth:12, halign:'center'}}}));
   kaki(d, atur, 'Bukti transaksi ' + B.namaBulan(bulan)); return d.output('blob');
 }
 window.BukuPDF = {keuangan, bpp, bukti, namaTrx, nilaiTrx};
