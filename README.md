@@ -10,6 +10,11 @@ Semua catatan dan foto tersimpan di perangkat pemakai (IndexedDB), tidak dikirim
 ## Aturan pajak
 Mengikuti Kalkulator Pajak Revitalisasi SD 2026 (30 Okt 2026). BPP memakai format Alternatif 1. Nilai pajak tetap harus diperiksa bendahara.
 
+## Kode akses
+Aplikasi meminta kode saat pertama dibuka. `kunci.js` hanya berisi data tersandi, tanpa kode dan tanpa daftar sekolah. Untuk mengganti kode, jalankan `node alat/buat-kunci.js /luar-repo/rahasia.json`, lalu naikkan versi di `sw.js`. Hanya sekolah yang kodenya berubah yang diminta kode lagi, asalkan kode sekolah lain di daftar itu tetap sama.
+
+Kode ini mencegah pemakaian sembarangan, bukan pengamanan penuh, karena kode programnya publik.
+
 ## Mengubah aplikasi
 1. Ubah filenya. Perhitungan ada di `buku.js`, tampilan di `app.js` dan `gaya.css`, PDF di `pdf.js`, pratinjau PDF di `lihat.js`.
 2. Jalankan `node uji/uji.js`. Saldonya dibandingkan dengan contoh laporan sekolah negeri.

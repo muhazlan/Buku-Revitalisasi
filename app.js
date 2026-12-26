@@ -5,7 +5,7 @@ const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 const hariIni = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); };
 const isi = $('#isi');
-let trx = [], atur = {}, tutup = {}, jmlFoto = {}, bulan = '', urlFoto = [], kotor = false;
+let trx = [], atur = {}, tutup = {}, jmlFoto = {}, bulan = '', urlFoto = [], kotor = false, akses = null, terdaftar = false;
 
 /* ---------- Penyimpanan di perangkat ---------- */
 let db;
@@ -19,7 +19,8 @@ const fotoDari = id => minta(db.transaction('foto').objectStore('foto').index('t
 async function hitungFoto() { jmlFoto = {}; await new Promise((ok, no) => { const q = db.transaction('foto').objectStore('foto').index('trx').openKeyCursor(); q.onerror = () => no(q.error); q.onsuccess = () => { const c = q.result; if (!c) return ok(); jmlFoto[c.key] = (jmlFoto[c.key] || 0) + 1; c.continue(); }; }); }
 async function muat() {
   trx = await minta(db.transaction('trx').objectStore('trx').getAll());
-  const m = db.transaction('meta').objectStore('meta'); [atur, tutup] = (await Promise.all([minta(m.get('atur')), minta(m.get('tutup'))])).map(x => x || {});
+  const m = db.transaction('meta').objectStore('meta'); [atur, tutup] = (await Promise.all([minta(m.get('atur')), minta(m.get('tutup'))])).map(x => x || {}); terdaftar = !!atur.nama;
+  if (akses && akses.peran === 'sekolah' && !atur.contoh) { atur.nama = akses.nama; atur.npsn = akses.npsn; }
   await hitungFoto(); const d = B.daftarBulan(trx, atur); if (!bulan || !d.includes(bulan)) bulan = d.length ? d[d.length-1] : hariIni().slice(0,7);
 }
 
@@ -39,18 +40,19 @@ const inRp = (id, v, lain) => `<input id="${id}" name="${id}" data-rp inputmode=
 const radio = (nama, judul, pil, v) => `<fieldset class="pilih"><legend>${judul}</legend>${pil.map(([k, t]) => `<label><input type="radio" name="${nama}" value="${k}" ${v === k ? 'checked' : ''}><span>${t}</span></label>`).join('')}</fieldset>`;
 const spandukContoh = () => atur.contoh ? `<div class="kotak awas"><b>Ini data latihan.</b> Hapus dulu sebelum mencatat data sekolah.<button class="lebar" id="hapusContoh">Hapus data latihan</button></div>` : '';
 const pasangContoh = () => { const b = $('#hapusContoh'); if (b) b.onclick = async () => { if (await yakin('Hapus data latihan?', 'Semua transaksi dan foto latihan akan dihapus dari perangkat ini.', 'Hapus', true)) { await kosongkan(); location.hash = '#/'; tampil(); } }; };
-async function kosongkan() { await kerja(['trx','foto','meta'], 'readwrite', t => ['trx','foto','meta'].forEach(s => t.objectStore(s).clear())); bulan = ''; await muat(); }
+const bersihkan = t => { t.objectStore('trx').clear(); t.objectStore('foto').clear(); ['atur','tutup'].forEach(k => t.objectStore('meta').delete(k)); };
+async function kosongkan() { await kerja(['trx','foto','meta'], 'readwrite', t => bersihkan(t)); bulan = ''; await muat(); }
 
 /* ---------- Beranda ---------- */
 function beranda() {
   kepala(atur.nama || 'Buku Revitalisasi', atur.nama ? 'Buku keuangan revitalisasi' : ''); menu('');
-  if (!trx.length && !atur.nama) {
+  if (!trx.length && !terdaftar) {
     isi.innerHTML = `<div class="kartu"><h2>Mulai dari data sekolah</h2><p>Isi nama sekolah dan nama penanda tangan. Setelah itu, catat transaksi satu per satu dan foto notanya. BKU, BB, BPKT, dan BPP tersusun sendiri.</p><a class="tombol utama lebar" href="#/atur">Isi data sekolah</a><button class="lebar" id="coba">Coba dengan data latihan</button><a class="tombol lebar" href="#/cadangan">Pulihkan dari cadangan</a></div><p class="redup">Semua data dan foto tersimpan di perangkat ini saja, tidak dikirim ke internet.</p>`;
     $('#coba').onclick = async () => { await kerja(['trx','meta'], 'readwrite', t => { Contoh.trx.forEach(x => t.objectStore('trx').put(x)); t.objectStore('meta').put(Contoh.atur, 'atur'); }); bulan = '2026-07'; await muat(); tampil(); };
     return;
   }
   const s = B.susun(trx, atur, bulan), u = B.pajakTerutang(trx, atur), h = hariIni(), tot = u.reduce((a, x) => a + x.sisa, 0), telat = u.filter(x => x.batas < h), m = B.periksa(trx, atur, bulan, jmlFoto, h), c = atur.cadangan ? Math.floor((Date.parse(h) - Date.parse(atur.cadangan)) / 864e5) : null;
-  isi.innerHTML = spandukContoh() + (!atur.nama ? `<div class="kotak awas"><a href="#/atur">Isi data sekolah</a> supaya nama dan tanda tangan muncul di PDF.</div>` : '') + `
+  isi.innerHTML = spandukContoh() + (!atur.ks && !atur.contoh ? `<div class="kotak awas"><a href="#/atur">Isi data sekolah</a> supaya nama dan tanda tangan muncul di PDF.</div>` : '') + `
   ${pilihBulan()}
   <div class="kartu" style="margin-top:12px"><div class="redup">Saldo BKU akhir ${B.namaBulan(bulan)}</div><div class="besar ${s.bku.saldo < 0 ? 'minus' : ''}">${B.rp(s.bku.saldo)}</div>
     <div style="margin-top:8px"><div class="baris"><span>Bank (BB)</span><b class="${s.bb.saldo < 0 ? 'minus' : ''}">${B.rp(s.bb.saldo)}</b></div><div class="baris"><span>Kas tunai (BPKT)</span><b class="${s.bpkt.saldo < 0 ? 'minus' : ''}">${B.rp(s.bpkt.saldo)}</b></div></div></div>
@@ -225,11 +227,11 @@ function laporan() {
 
 /* ---------- Data sekolah ---------- */
 function aturan() {
-  kepala('Data sekolah', '', ''); menu(''); const a = atur, w = a.awal || {}, i = (k, l, x) => `<label for="${k}">${l}</label><input id="${k}" name="${k}" value="${esc(a[k])}" autocomplete="off" ${x || ''}>`;
-  isi.innerHTML = spandukContoh() + `<form id="f" novalidate><div class="kartu">${i('nama','Nama sekolah','placeholder="UPT SD Negeri ..."')}<p class="galat" id="gNama" aria-live="polite"></p>${i('npsn','NPSN','inputmode="numeric"')}${i('kota','Tempat tanda tangan','placeholder="Pinrang"')}${radio('status','Status sekolah',[['negeri','Negeri'],['swasta','Swasta']],a.status || 'negeri')}</div>
+  kepala('Data sekolah', '', ''); menu(''); const a = atur, w = a.awal || {}, kunciNama = akses.peran === 'sekolah' ? 'readonly' : '', i = (k, l, x) => `<label for="${k}">${l}</label><input id="${k}" name="${k}" value="${esc(a[k])}" autocomplete="off" ${x || ''}>`;
+  isi.innerHTML = spandukContoh() + `<form id="f" novalidate><div class="kartu">${i('nama','Nama sekolah','placeholder="UPT SD Negeri ..." ' + kunciNama)}<p class="galat" id="gNama" aria-live="polite"></p>${i('npsn','NPSN','inputmode="numeric" ' + kunciNama)}${kunciNama ? '<p class="redup">Nama dan NPSN mengikuti kode akses.</p>' : ''}${i('kota','Tempat tanda tangan','placeholder="Pinrang"')}${radio('status','Status sekolah',[['negeri','Negeri'],['swasta','Swasta']],a.status || 'negeri')}</div>
   <div class="kartu"><h2>Penanda tangan</h2>${i('ks','Kepala sekolah')}${i('nipKs','NIP kepala sekolah','inputmode="numeric"')}${i('ketua','Ketua P2SP')}${i('bendahara','Bendahara')}${i('nipBendahara','NIP bendahara','inputmode="numeric"')}</div>
   <div class="kartu"><details ${w.bulan ? 'open' : ''}><summary>Mulai di tengah jalan (opsional)</summary><p class="redup">Isi hanya jika buku bulan sebelumnya sudah selesai dan tidak dicatat ulang di sini.</p><label for="wb">Mulai mencatat dari bulan</label><input type="month" id="wb" value="${esc(w.bulan)}" placeholder="2026-12"><p class="galat" id="gAwal" aria-live="polite"></p><label for="wk">Saldo bank bulan sebelumnya</label>${inRp('wk', w.bank)}<label for="wt">Saldo kas tunai bulan sebelumnya</label>${inRp('wt', w.tunai)}<p class="label">Pajak yang belum disetor</p>${B.PAJAK.map((p, n) => `<label for="w${n}">${B.NAMA_PAJAK[p]}</label>${inRp('w' + n, (w.pajak || {})[p])}`).join('')}</details></div>
-  <button class="utama lebar">Simpan</button></form>`; pasangRp(isi); pasangContoh(); const f = $('#f'); f.oninput = () => { kotor = true; };
+  <button class="utama lebar">Simpan</button></form><button class="lebar" id="gantiKode">Ganti kode akses</button>`; pasangRp(isi); pasangContoh(); $('#gantiKode').onclick = async () => { if (await yakin('Ganti kode akses?', 'Data di HP ini tidak dihapus. Siapkan kode barunya dulu.', 'Ganti kode')) { await kerja('meta', 'readwrite', t => t.objectStore('meta').delete('akses')); akses = null; kotor = false; await muat(); tampil(); } }; const f = $('#f'); f.oninput = () => { kotor = true; };
   f.onsubmit = async e => { e.preventDefault(); const n = Object.assign({}, atur); ['nama','npsn','kota','ks','nipKs','ketua','bendahara','nipBendahara'].forEach(k => n[k] = f.elements[k].value.trim()); n.status = f.elements.status.value; if (!n.nama) { $('#gNama').textContent = 'Isi nama sekolah.'; return f.elements.nama.focus(); }
     const wb = $('#wb').value.trim(), nl = {bulan:wb, bank:bacaRp($('#wk').value), tunai:bacaRp($('#wt').value), pajak:{}}; B.PAJAK.forEach((p, x) => { const v = bacaRp($('#w' + x).value); if (v) nl.pajak[p] = v; }); const ada = nl.bank || nl.tunai || Object.keys(nl.pajak).length; const tolak = s => { $('#gAwal').textContent = s; $('#wb').focus(); };
     if (ada && !wb) return tolak('Isi bulan mulai.'); if (wb && !/^\d{4}-(0[1-9]|1[0-2])$/.test(wb)) return tolak('Tulis seperti 2026-12.'); if (wb && trx.some(t => t.tgl.slice(0,7) < wb)) return tolak('Sudah ada transaksi sebelum bulan ini.');
@@ -238,18 +240,19 @@ function aturan() {
 
 /* ---------- Cadangan ---------- */
 const keB64 = b => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => no(r.error); r.readAsDataURL(b); });
-function cadangan() {
-  kepala('Cadangan data', '', ''); menu('');
-  isi.innerHTML = `<div class="kartu"><h2>Buat cadangan</h2><p>Simpan satu file berisi semua catatan dan foto. Kirim ke email, Drive, atau fasilitator, supaya data aman jika HP hilang atau rusak.</p><button class="utama lebar" id="buat">Cadangkan dengan foto</button><button class="lebar" id="buatT">Cadangkan tanpa foto</button><p class="redup">File berisi data keuangan sekolah. Kirim hanya ke orang yang berhak.</p></div><div class="kartu"><h2>Pulihkan</h2><p>Buka file cadangan di perangkat ini. Data yang ada sekarang akan diganti.</p><button class="lebar" id="pulih">Pilih file cadangan</button><input type="file" id="fp" hidden></div>${trx.length || atur.nama ? '<div class="kartu"><h2>Hapus semua data</h2><p>Buat cadangan dulu sebelum menghapus.</p><button class="lebar bahaya" id="habis">Hapus semua data</button></div>' : ''}`;
-  const buat = async (b, foto) => { const asli = b.textContent; b.disabled = true; b.textContent = 'Menyusun cadangan…';
+const buat = async (b, foto) => { const asli = b.textContent; b.disabled = true; b.textContent = 'Menyusun cadangan…';
     try { const bag = [JSON.stringify({aplikasi:'buku-revitalisasi', versi:1, dibuat:new Date().toISOString(), denganFoto:foto, atur, tutup, trx}).slice(0, -1) + ',"foto":[']; let n = 0;
       if (foto) for (const t of trx) for (const x of await fotoDari(t.id)) bag.push((n++ ? ',' : '') + JSON.stringify({id:x.id, trx:x.trx, urut:x.urut, label:x.label, w:x.w, h:x.h, data:await keB64(x.blob)}));
       bag.push(']}'); const nm = berkas('Cadangan_' + hariIni() + (foto ? '' : '_tanpa-foto')) + '.txt'; await hasilBerkas(new Blob(bag, {type:'text/plain'}), nm, 'Cadangan'); if (foto || !n && !Object.keys(jmlFoto).length) { atur.cadangan = hariIni(); await simpanMeta('atur', atur); } } catch (e) { console.error(e); pesan('Cadangan gagal dibuat.'); } b.disabled = false; b.textContent = asli; };
+function cadangan() {
+  kepala('Cadangan data', '', ''); menu('');
+  isi.innerHTML = `<div class="kartu"><h2>Buat cadangan</h2><p>Simpan satu file berisi semua catatan dan foto. Kirim ke email, Drive, atau fasilitator, supaya data aman jika HP hilang atau rusak.</p><button class="utama lebar" id="buat">Cadangkan dengan foto</button><button class="lebar" id="buatT">Cadangkan tanpa foto</button><p class="redup">File berisi data keuangan sekolah. Kirim hanya ke orang yang berhak.</p></div><div class="kartu"><h2>Pulihkan</h2><p>Buka file cadangan di perangkat ini. Data yang ada sekarang akan diganti.</p><button class="lebar" id="pulih">Pilih file cadangan</button><input type="file" id="fp" hidden></div>${trx.length || terdaftar ? '<div class="kartu"><h2>Hapus semua data</h2><p>Buat cadangan dulu sebelum menghapus.</p><button class="lebar bahaya" id="habis">Hapus semua data</button></div>' : ''}`;
   $('#buat').onclick = e => buat(e.target, true); $('#buatT').onclick = e => buat(e.target, false);
   $('#pulih').onclick = () => $('#fp').click(); $('#fp').onchange = async e => { const fl = e.target.files[0]; e.target.value = ''; if (!fl) return; let d;
     try { d = JSON.parse(await fl.text()); d = periksaCadangan(d); } catch (x) { return pesan('File ini bukan cadangan Buku Revitalisasi atau rusak.'); }
-    if (!await yakin('Pulihkan cadangan?', (d.atur.nama || 'Tanpa nama') + ': ' + d.trx.length + ' transaksi dan ' + d.foto.length + ' foto. ' + (trx.length ? 'Data sekarang (' + trx.length + ' transaksi) akan diganti.' : ''), 'Pulihkan', !!trx.length)) return;
-    try { await kerja(['trx','foto','meta'], 'readwrite', t => { ['trx','foto','meta'].forEach(s => t.objectStore(s).clear()); d.trx.forEach(x => t.objectStore('trx').put(x)); d.foto.forEach(x => t.objectStore('foto').put(x)); t.objectStore('meta').put(d.atur, 'atur'); t.objectStore('meta').put(d.tutup, 'tutup'); }); bulan = ''; await muat(); location.hash = '#/'; pesan('Cadangan dipulihkan.'); } catch (x) { console.error(x); pesan('Gagal memulihkan. Data lama tidak berubah.'); } };
+    const lain = akses.peran === 'sekolah' && !d.atur.contoh && d.atur.npsn && d.atur.npsn !== akses.npsn;
+    if (!await yakin(lain ? 'Cadangan ini milik sekolah lain?' : 'Pulihkan cadangan?', (lain ? 'NPSN di cadangan berbeda. Jika dilanjutkan, datanya memakai nama ' + akses.nama + '. ' : '') + (d.atur.nama || 'Tanpa nama') + ': ' + d.trx.length + ' transaksi dan ' + d.foto.length + ' foto. ' + (trx.length ? 'Data sekarang (' + trx.length + ' transaksi) akan diganti.' : ''), 'Pulihkan', !!trx.length || lain)) return;
+    try { await kerja(['trx','foto','meta'], 'readwrite', t => { bersihkan(t); d.trx.forEach(x => t.objectStore('trx').put(x)); d.foto.forEach(x => t.objectStore('foto').put(x)); t.objectStore('meta').put(d.atur, 'atur'); t.objectStore('meta').put(d.tutup, 'tutup'); }); bulan = ''; await muat(); await tetapkanNama(); location.hash = '#/'; pesan('Cadangan dipulihkan.'); } catch (x) { console.error(x); pesan('Gagal memulihkan. Data lama tidak berubah.'); } };
   const h = $('#habis'); if (h) h.onclick = async () => { if (await yakin('Hapus semua data?', trx.length + ' transaksi dan semua foto dihapus dari perangkat ini dan tidak bisa dikembalikan.', 'Hapus semua', true)) { await kosongkan(); location.hash = '#/'; pesan('Semua data dihapus.'); } };
 }
 function periksaCadangan(d) {
@@ -259,17 +262,35 @@ function periksaCadangan(d) {
   return {trx:d.trx, foto, atur:d.atur && typeof d.atur === 'object' ? d.atur : {}, tutup:d.tutup && typeof d.tutup === 'object' ? d.tutup : {}};
 }
 
+/* ---------- Kode akses ---------- */
+const dariHex = h => new Uint8Array(h.match(/../g).map(x => parseInt(x, 16)));
+async function bitKode(kode) { const p = await crypto.subtle.importKey('raw', new TextEncoder().encode(kode), 'PBKDF2', false, ['deriveBits']); return new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2', hash:'SHA-256', salt:dariHex(KUNCI.garam), iterations:KUNCI.putaran}, p, 256)); }
+async function bukaKunci(bit) { const k = await crypto.subtle.importKey('raw', bit, 'AES-GCM', false, ['decrypt']); for (const h of KUNCI.isi) { const b = dariHex(h); try { return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM', iv:b.slice(0, 12)}, k, b.slice(12)))); } catch (e) { /* bukan kunci ini */ } } return null; }
+let kodeLama = false;
+const tetapkanNama = () => akses.peran === 'sekolah' && terdaftar && !atur.contoh ? simpanMeta('atur', atur) : null;
+async function cekAkses() { const a = await minta(db.transaction('meta').objectStore('meta').get('akses')); if (!a) return; akses = await bukaKunci(a.bit); kodeLama = !akses; }
+function layarKode() {
+  kepala('Buku Revitalisasi', 'Kode akses'); $('#nav').innerHTML = ''; const ada = trx.length && !atur.contoh;
+  isi.innerHTML = `<form class="kartu" id="fk0" novalidate><h2>Masukkan kode akses</h2><p>${kodeLama ? 'Kode yang dipakai di HP ini sudah diganti. Minta kode baru ke fasilitator.' : 'Aplikasi ini khusus sekolah dampingan. Kodenya diberikan oleh fasilitator, cukup dimasukkan sekali di HP ini.'}</p><label for="kode">Kode akses</label><input id="kode" autocapitalize="characters" autocomplete="off" spellcheck="false" maxlength="20" placeholder="XXXX-XXXX"><p class="galat" id="gKode" aria-live="polite"></p><button class="utama lebar" id="masuk">Masuk</button></form>${ada ? `<div class="kartu"><h2>Data di HP ini aman</h2><p>${trx.length} transaksi yang sudah dicatat tidak dihapus. Anda bisa mengambil salinannya sekarang.</p><button class="lebar" id="cadK">Cadangkan data</button></div>` : ''}`;
+  const c = $('#cadK'); if (c) c.onclick = () => buat(c, true); $('#kode').oninput = () => { $('#gKode').textContent = ''; };
+  $('#fk0').onsubmit = async e => { e.preventDefault(); const b = $('#masuk'), k = $('#kode').value.toUpperCase().replace(/[^A-Z0-9]/g, ''), g = s => { $('#gKode').textContent = s; b.disabled = false; b.textContent = 'Masuk'; $('#kode').focus(); };
+    if (!k) return g('Isi kode akses.'); b.disabled = true; b.textContent = 'Memeriksa…';
+    try { const bit = await bitKode(k), a = await bukaKunci(bit); if (!a) return g('Kode salah. Periksa lagi huruf dan angkanya.');
+      if (a.peran === 'sekolah' && ada && terdaftar && atur.npsn !== a.npsn && !await yakin('Kode untuk ' + a.nama, 'HP ini berisi data atas nama ' + atur.nama + '. Jika dilanjutkan, data itu memakai nama ' + a.nama + '.', 'Lanjutkan')) return g('');
+      await simpanMeta('akses', {bit}); akses = a; kodeLama = false; await muat(); await tetapkanNama(); location.hash = '#/'; tampil(); pesan(a.nama ? 'Selamat datang, ' + a.nama : 'Masuk sebagai fasilitator'); } catch (x) { console.error(x); g('Kode tidak bisa diperiksa di browser ini. Coba pakai Chrome.'); } };
+}
+
 /* ---------- Navigasi ---------- */
 let hashLama = location.hash;
 async function tampil() {
-  urlFoto.forEach(URL.revokeObjectURL); urlFoto = []; const r = location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
+  urlFoto.forEach(URL.revokeObjectURL); urlFoto = []; if (!akses) return layarKode(); const r = location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
   try { await ({'':beranda, transaksi, catat, pajak, laporan, atur:aturan, cadangan, buku:() => buku(r[1]), baru:() => formulir(r[1], null, r[2], r[3]), ubah:() => formulir(null, r[1])}[r[0]] || beranda)(); } catch (e) { console.error(e); isi.innerHTML = '<div class="kotak salah">Halaman gagal dibuka. Tutup aplikasi lalu buka lagi. Data Anda tidak hilang.</div>'; }
 }
 addEventListener('hashchange', async () => { if ($('#dialog').open) $('#dialog').close();
   if (kotor) { const tuju = location.hash; const y = await yakin('Isian belum disimpan', 'Kalau keluar sekarang, isian dan foto baru di halaman ini hilang.', 'Keluar tanpa menyimpan', true); if (!y) { history.replaceState(null, '', hashLama || '#/'); return; } kotor = false; }
   hashLama = location.hash; await tampil(); scrollTo(0, 0); isi.focus({preventScroll:true}); });
 addEventListener('beforeunload', e => { if (kotor) e.preventDefault(); });
-(async () => { try { db = await buka(); await muat(); await tampil(); } catch (e) { console.error(e); kepala('Buku Revitalisasi'); isi.innerHTML = '<div class="kotak salah">Penyimpanan perangkat tidak bisa dibuka. Pakai Chrome biasa, bukan mode samaran.</div>'; }
+(async () => { try { db = await buka(); await cekAkses(); await muat(); await tampil(); } catch (e) { console.error(e); kepala('Buku Revitalisasi'); isi.innerHTML = '<div class="kotak salah">Penyimpanan perangkat tidak bisa dibuka. Pakai Chrome biasa, bukan mode samaran.</div>'; }
   if ('serviceWorker' in navigator && location.protocol !== 'file:') { const lama = !!navigator.serviceWorker.controller;
     /* Versi baru dipakai langsung, kecuali sedang mengisi atau membuka jendela. */
     navigator.serviceWorker.addEventListener('controllerchange', () => { if (!lama) return; if (!kotor && !$('#dialog').open) location.reload(); else pesan('Versi baru siap. Tutup lalu buka lagi aplikasinya setelah selesai.'); });
