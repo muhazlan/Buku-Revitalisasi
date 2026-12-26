@@ -5,7 +5,7 @@ const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 const hariIni = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); };
 const isi = $('#isi');
-let trx = [], atur = {}, tutup = {}, jmlFoto = {}, bulan = '', urlFoto = [], kotor = false, akses = null, terdaftar = false;
+let trx = [], atur = {}, tutup = {}, jmlFoto = {}, bulan = '', urlFoto = [], kotor = false, akses = null, terdaftar = false, sudahSambut = false;
 
 /* ---------- Penyimpanan di perangkat ---------- */
 let db;
@@ -49,6 +49,7 @@ async function kosongkan() { await kerja(['trx','foto','meta'], 'readwrite', t =
 
 /* ---------- Beranda ---------- */
 function beranda() {
+  if (!sudahSambut) { location.hash = '#/petunjuk'; return; }
   kepala(atur.nama || 'Buku Revitalisasi', atur.nama ? 'Buku keuangan revitalisasi' : ''); menu('');
   if (!trx.length && !terdaftar) {
     isi.innerHTML = `<div class="kartu"><h2>Mulai dari data sekolah</h2><p>Isi nama sekolah dan nama penanda tangan. Setelah itu, catat transaksi satu per satu dan foto notanya. BKU, BB, BPKT, dan BPP tersusun sendiri.</p><a class="tombol utama lebar" href="#/atur">Isi data sekolah</a><button class="lebar" id="coba">Coba dengan data latihan</button><a class="tombol lebar" href="#/cadangan">Pulihkan dari cadangan</a></div><p class="redup">Semua data dan foto tersimpan di perangkat ini saja, tidak dikirim ke internet.</p>`;
@@ -63,8 +64,18 @@ function beranda() {
   ${tot ? `<div class="kotak ${telat.length ? 'salah' : 'awas'}"><b>Pajak belum disetor ${B.rp(tot)}</b><br>${telat.length ? telat.length + ' pajak sudah lewat batas setor.' : 'Paling dekat jatuh tempo ' + B.tglPanjang(u.map(x => x.batas).sort()[0]) + '.'} <a href="#/pajak">Lihat dan setor</a></div>` : trx.length ? '<div class="kotak ok">Semua pajak yang dipungut sudah dicatat setornya.</div>' : ''}
   ${m.length ? `<div class="kotak awas"><b>${m.length} hal perlu dilengkapi</b> di ${B.namaBulan(bulan)}. <a href="#/laporan">Lihat daftarnya</a></div>` : ''}
   ${trx.length && !atur.contoh && (c == null || c >= 1) ? `<div class="kotak info">${c == null ? 'Data belum pernah dicadangkan.' : 'Cadangan terakhir ' + c + ' hari lalu.'} <a href="#/cadangan">Cadangkan sekarang</a></div>` : ''}
-  <a class="tombol utama lebar" href="#/catat">Catat transaksi</a><a class="tombol lebar" href="#/pajak">Setor pajak</a><a class="tombol lebar" href="#/cadangan">Cadangan data</a><a class="tombol lebar" href="#/atur">Data sekolah</a>`;
+  <a class="tombol utama lebar" href="#/catat">Catat transaksi</a><a class="tombol lebar" href="#/pajak">Setor pajak</a><a class="tombol lebar" href="#/cadangan">Cadangan data</a><a class="tombol lebar" href="#/atur">Data sekolah</a><a class="tombol lebar" href="#/petunjuk">Petunjuk dan bantuan</a>`;
   pasangBulan(); pasangContoh();
+}
+
+/* ---------- Sambutan dan petunjuk ---------- */
+function petunjuk() {
+  const baru = !sudahSambut, nm = akses.nama || atur.nama || '', k = akses.kontak, dari = nm || 'sekolah dampingan';
+  kepala(baru ? 'Buku Revitalisasi' : 'Petunjuk dan bantuan', '', baru ? null : ''); if (baru) $('#nav').innerHTML = ''; else menu('');
+  const wa = k && 'https://wa.me/' + k.wa + '?text=' + encodeURIComponent('Assalamualaikum Pak ' + k.nama + ', saya dari ' + dari + '. Saya ingin bertanya tentang aplikasi Buku Revitalisasi: '), em = k && 'mailto:' + k.email + '?subject=' + encodeURIComponent('Buku Revitalisasi - ' + dari);
+  isi.innerHTML = `<div class="kartu"><h2 class="sambut">Assalamualaikum, selamat datang${nm ? ' ' + esc(nm) : ''}</h2><p>Aplikasi ini membantu Bapak/Ibu menyusun BKU, BB, BPKT, dan BPP dari nota yang difoto.</p><ol class="langkah"><li>Isi nama kepala sekolah, ketua P2SP, dan bendahara.</li><li>Catat transaksi mulai dari bulan dana pertama masuk. Bulan sebelumnya dilewati saja.</li><li>Foto notanya, lalu buat PDF.</li><li>Tekan Cadangkan setiap selesai mengisi, karena data hanya ada di HP ini.</li></ol><a class="tombol utama lebar" id="mulai" href="#/">${baru ? 'Mulai' : 'Kembali ke Beranda'}</a></div>
+  ${k && akses.peran === 'sekolah' ? `<div class="kartu"><h2>Ada kendala?</h2><p>Hubungi ${esc(k.nama)} (fasilitator).</p><a class="tombol lebar" href="${esc(wa)}" target="_blank" rel="noopener noreferrer">Tanya lewat WhatsApp<small>${esc(k.wa.replace(/^62/, '0').replace(/(\d{4})(?=\d)/g, '$1-'))}</small></a><a class="tombol lebar" href="${esc(em)}">Kirim email<small>${esc(k.email)}</small></a></div>` : ''}`;
+  if (baru) { sudahSambut = true; simpanMeta('sambut', 1).catch(() => {}); }
 }
 
 /* ---------- Daftar transaksi ---------- */
@@ -271,7 +282,7 @@ async function bitKode(kode) { const p = await crypto.subtle.importKey('raw', ne
 async function bukaKunci(bit) { const k = await crypto.subtle.importKey('raw', bit, 'AES-GCM', false, ['decrypt']); for (const h of KUNCI.isi) { const b = dariHex(h); try { return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM', iv:b.slice(0, 12)}, k, b.slice(12)))); } catch (e) { /* bukan kunci ini */ } } return null; }
 let kodeLama = false;
 const tetapkanNama = () => akses.peran === 'sekolah' && terdaftar && !atur.contoh ? simpanMeta('atur', atur) : null;
-async function cekAkses() { const a = await minta(db.transaction('meta').objectStore('meta').get('akses')); if (!a) return; akses = await bukaKunci(a.bit); kodeLama = !akses; }
+async function cekAkses() { const a = await minta(db.transaction('meta').objectStore('meta').get('akses')); if (!a) return; akses = await bukaKunci(a.bit); kodeLama = !akses; sudahSambut = !!await minta(db.transaction('meta').objectStore('meta').get('sambut')); }
 function layarKode() {
   kepala('Buku Revitalisasi', 'Kode akses'); $('#nav').innerHTML = ''; const ada = trx.length && !atur.contoh;
   isi.innerHTML = `<form class="kartu" id="fk0" novalidate><h2>Masukkan kode akses</h2><p>${kodeLama ? 'Kode yang dipakai di HP ini sudah diganti. Minta kode baru ke fasilitator.' : 'Aplikasi ini khusus sekolah dampingan. Kodenya diberikan oleh fasilitator, cukup dimasukkan sekali di HP ini.'}</p><label for="kode">Kode akses</label><input id="kode" autocapitalize="characters" autocomplete="off" spellcheck="false" maxlength="20" placeholder="XXXX-XXXX"><p class="galat" id="gKode" aria-live="polite"></p><button class="utama lebar" id="masuk">Masuk</button></form>${ada ? `<div class="kartu"><h2>Data di HP ini aman</h2><p>${trx.length} transaksi yang sudah dicatat tidak dihapus. Anda bisa mengambil salinannya sekarang.</p><button class="lebar" id="cadK">Cadangkan data</button></div>` : ''}`;
@@ -280,14 +291,14 @@ function layarKode() {
     if (!k) return g('Isi kode akses.'); b.disabled = true; b.textContent = 'Memeriksa…';
     try { const bit = await bitKode(k), a = await bukaKunci(bit); if (!a) return g('Kode salah. Periksa lagi huruf dan angkanya.');
       if (a.peran === 'sekolah' && ada && terdaftar && atur.npsn !== a.npsn && !await yakin('Kode untuk ' + a.nama, 'HP ini berisi data atas nama ' + atur.nama + '. Jika dilanjutkan, data itu memakai nama ' + a.nama + '.', 'Lanjutkan')) return g('');
-      await simpanMeta('akses', {bit}); akses = a; kodeLama = false; await muat(); await tetapkanNama(); location.hash = '#/'; tampil(); pesan(a.nama ? 'Selamat datang, ' + a.nama : 'Masuk sebagai fasilitator'); } catch (x) { console.error(x); g('Kode tidak bisa diperiksa di browser ini. Coba pakai Chrome.'); } };
+      await simpanMeta('akses', {bit}); akses = a; kodeLama = false; await muat(); await tetapkanNama(); sudahSambut = false; if (location.hash === '#/petunjuk') tampil(); else location.hash = '#/petunjuk'; } catch (x) { console.error(x); g('Kode tidak bisa diperiksa di browser ini. Coba pakai Chrome.'); } };
 }
 
 /* ---------- Navigasi ---------- */
 let hashLama = location.hash;
 async function tampil() {
   urlFoto.forEach(URL.revokeObjectURL); urlFoto = []; if (!akses) return layarKode(); const r = location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
-  try { await ({'':beranda, transaksi, catat, pajak, laporan, atur:aturan, cadangan, buku:() => buku(r[1]), baru:() => formulir(r[1], null, r[2], r[3]), ubah:() => formulir(null, r[1])}[r[0]] || beranda)(); } catch (e) { console.error(e); isi.innerHTML = '<div class="kotak salah">Halaman gagal dibuka. Tutup aplikasi lalu buka lagi. Data Anda tidak hilang.</div>'; }
+  try { await ({'':beranda, petunjuk, transaksi, catat, pajak, laporan, atur:aturan, cadangan, buku:() => buku(r[1]), baru:() => formulir(r[1], null, r[2], r[3]), ubah:() => formulir(null, r[1])}[r[0]] || beranda)(); } catch (e) { console.error(e); isi.innerHTML = '<div class="kotak salah">Halaman gagal dibuka. Tutup aplikasi lalu buka lagi. Data Anda tidak hilang.</div>'; }
 }
 addEventListener('hashchange', async () => { if ($('#dialog').open) $('#dialog').close();
   if (kotor) { const tuju = location.hash; const y = await yakin('Isian belum disimpan', 'Kalau keluar sekarang, isian dan foto baru di halaman ini hilang.', 'Keluar tanpa menyimpan', true); if (!y) { history.replaceState(null, '', hashLama || '#/'); return; } kotor = false; }

@@ -82,3 +82,8 @@ dialog.penuh[open]{display:flex;flex-direction:column}
 .lembar canvas{width:100%;height:100%;display:block}
 .bawah{display:flex;gap:8px;padding:8px 12px;padding-bottom:calc(8px + env(safe-area-inset-bottom));border-top:1px solid var(--garis);background:#fff}
 .bawah>*{flex:1}
+.sambut{font-size:21px;line-height:1.3}
+.langkah{padding-left:22px;margin:12px 0}
+.langkah li{margin-bottom:8px}
+.tombol small{display:block;font-weight:400;font-size:14px}
+#nav:empty{display:none}
