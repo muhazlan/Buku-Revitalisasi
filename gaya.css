@@ -87,3 +87,5 @@ dialog.penuh[open]{display:flex;flex-direction:column}
 .langkah li{margin-bottom:8px}
 .tombol small{display:block;font-weight:400;font-size:14px}
 #nav:empty{display:none}
+.foto figure>input{border:0;border-top:1px solid var(--garis);border-radius:0;font-size:15px;padding:8px}
+.foto .centang{margin:0;padding:10px 8px;border-top:1px solid var(--garis);font-size:14px;align-items:center}

@@ -109,6 +109,9 @@ function pajak() { kepala('Setor pajak', 'Pajak yang belum disetor', ''); menu('
 
 /* ---------- Formulir ---------- */
 const LABEL = ['Nota / kuitansi','Bukti pajak','Bukti transfer','Berita acara','Foto barang / pekerjaan','Daftar hadir / upah','Lainnya'];
+const daftarLabel = () => LABEL.concat((atur.labelFoto || []).filter(l => !LABEL.includes(l))), fotoPenuh = x => x.penuh == null ? BukuPDF.PENUH.includes(x.label) : x.penuh;
+/* Menyamakan tulisan jenis foto dengan yang sudah ada, tanpa membedakan huruf besar dan kecil. */
+const rapikanLabel = s => { const v = String(s || '').replace(/\s+/g, ' ').trim().slice(0, 40); return !v ? 'Lainnya' : daftarLabel().find(l => l.toLowerCase() === v.toLowerCase()) || v; };
 async function formulir(jenis, id, ref, pjk) {
   const lama = id ? trx.find(t => t.id === id) : null; if (id && !lama) { location.hash = '#/transaksi'; return; }
   if (lama) jenis = lama.jenis; if (!B.JENIS[jenis]) { location.hash = '#/catat'; return; }
@@ -166,9 +169,10 @@ async function formulir(jenis, id, ref, pjk) {
   f.addEventListener('change', e => { if (e.target.type !== 'file' && !e.target.dataset.np && !e.target.dataset.up && !e.target.dataset.lb) segar(); });
   f.addEventListener('focusout', e => { if (e.target.id === 'noBukti' && !e.target.value.trim()) segar(); });
   /* foto */
-  const gambarFoto = () => { urlFoto.forEach(URL.revokeObjectURL); urlFoto = fotos.map(x => URL.createObjectURL(x.blob)); $('#foto').innerHTML = fotos.map((x, i) => `<figure><img src="${urlFoto[i]}" alt="Foto bukti ${i+1}"><select data-lb="${i}" aria-label="Jenis foto ${i+1}">${LABEL.map(l => `<option ${l === x.label ? 'selected' : ''}>${l}</option>`).join('')}</select><button type="button" data-hf="${i}">Hapus foto</button></figure>`).join('');
+  const gambarFoto = () => { urlFoto.forEach(URL.revokeObjectURL); urlFoto = fotos.map(x => URL.createObjectURL(x.blob)); $('#foto').innerHTML = fotos.map((x, i) => { const pil = daftarLabel(), ada = x.tulis || pil.includes(x.label) ? pil : pil.concat(x.label); return `<figure><img src="${urlFoto[i]}" alt="Foto bukti ${i+1}"><select data-lb="${i}" aria-label="Jenis foto ${i+1}">${ada.map(l => `<option value="${esc(l)}" ${!x.tulis && l === x.label ? 'selected' : ''}>${esc(l)}</option>`).join('')}<option value="__" ${x.tulis ? 'selected' : ''}>Tulis sendiri…</option></select>${x.tulis ? `<input data-tl="${i}" maxlength="40" autocomplete="off" placeholder="Tulis jenisnya" aria-label="Tulis jenis foto ${i+1}" value="${esc(x.label)}">` : ''}<label class="centang"><input type="checkbox" data-ph="${i}" ${fotoPenuh(x) ? 'checked' : ''}><span>Satu halaman penuh</span></label><button type="button" data-hf="${i}">Hapus foto</button></figure>`; }).join('');
     $('#stFoto').textContent = fotos.length ? fotos.length + ' foto' : 'Foto boleh ditambahkan nanti.';
-    $$('[data-lb]').forEach(s => s.onchange = () => { fotos[+s.dataset.lb].label = s.value; kotor = true; }); $$('[data-hf]').forEach(b => b.onclick = async () => { if (await yakin('Hapus foto ini?', 'Foto dihapus setelah transaksi disimpan.', 'Hapus foto', true)) { const [x] = fotos.splice(+b.dataset.hf, 1); hapusFoto.push(x.id); kotor = true; gambarFoto(); } }); };
+    $$('[data-lb]').forEach(s => s.onchange = () => { const i = +s.dataset.lb, x = fotos[i]; kotor = true; delete x.penuh; x.tulis = s.value === '__'; x.label = x.tulis ? '' : s.value; gambarFoto(); const e = $(x.tulis ? `[data-tl="${i}"]` : `[data-lb="${i}"]`); if (e) e.focus(); });
+    $$('[data-tl]').forEach(e => e.oninput = () => { fotos[+e.dataset.tl].label = e.value; }); $$('[data-ph]').forEach(e => e.onchange = () => { fotos[+e.dataset.ph].penuh = e.checked; kotor = true; }); $$('[data-hf]').forEach(b => b.onclick = async () => { if (await yakin('Hapus foto ini?', 'Foto dihapus setelah transaksi disimpan.', 'Hapus foto', true)) { const [x] = fotos.splice(+b.dataset.hf, 1); hapusFoto.push(x.id); kotor = true; gambarFoto(); } }); };
   const terimaFoto = async e => { const fs = [...e.target.files]; e.target.value = ''; for (const x of fs) { sibuk++; $('#stFoto').textContent = 'Mengecilkan foto…'; try { const k = await kecilkan(x); fotos.push(Object.assign({id:uid(), trx:t.id, urut:Date.now() + fotos.length, label:jenis === 'setor' ? 'Bukti pajak' : fotos.length ? 'Lainnya' : LABEL[0]}, k)); kotor = true; } catch (er) { pesan('Foto tidak bisa dibaca. Gunakan JPG atau PNG.'); } sibuk--; } if ($('#foto')) gambarFoto(); };
   $('#kamera').onclick = () => $('#fk').click(); $('#galeri').onclick = () => $('#fg').click(); $('#fk').onchange = $('#fg').onchange = terimaFoto;
   if (fotos.length) gambarFoto(); segar();
@@ -189,8 +193,9 @@ async function formulir(jenis, id, ref, pjk) {
     if (lama && jenis !== 'setor') { const st = trx.filter(x => x.jenis === 'setor' && x.ref === t.id), pj = Object.fromEntries((belanja ? B.hitung(t, atur).pajak : []).map(p => [p.jenis, p.nilai])), jml = {}; st.forEach(x => jml[x.pajak] = (jml[x.pajak] || 0) + x.nilai); const k = Object.keys(jml).find(p => jml[p] > (pj[p] || 0)); if (k) g('#gUmum', B.NAMA_PAJAK[k] + ' transaksi ini sudah dicatat disetor ' + B.rp(jml[k]) + '. Ubah atau hapus catatan setornya dulu.', 'nilai'); if (st.some(x => x.tgl < t.tgl)) g('#gTgl', 'Pajaknya sudah disetor sebelum tanggal ini.', 'tgl'); }
     if (salah) return;
     if (t.kas !== 'bank' && jenis !== 'setor') t.adm = 0; if (t.ntpn) t.ntpn = t.ntpn.toUpperCase(); if (t.ubah) { const ada = B.hitung(t, atur).pajak.map(p => p.jenis); Object.keys(t.ubah).forEach(k => { if (!ada.includes(k)) delete t.ubah[k]; }); }
-    menyimpan = true;
+    menyimpan = true; fotos.forEach(x => { if (x.tulis) x.label = rapikanLabel(x.label); delete x.tulis; }); const labelBaru = [...new Set(fotos.map(x => x.label))].filter(l => !daftarLabel().includes(l));
     try { await kerja(['trx','foto'], 'readwrite', x => { x.objectStore('trx').put(t); fotos.forEach(y => x.objectStore('foto').put(y)); hapusFoto.forEach(y => x.objectStore('foto').delete(y)); }); } catch (e) { menyimpan = false; return pesan(e && e.name === 'QuotaExceededError' ? 'Memori perangkat penuh. Kosongkan ruang lalu simpan lagi.' : 'Gagal menyimpan. Coba lagi.'); }
+    if (labelBaru.length) { atur.labelFoto = (atur.labelFoto || []).concat(labelBaru).slice(-30); await simpanMeta('atur', atur).catch(() => {}); }
     kotor = false; if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); bulan = t.tgl.slice(0,7); await muat(); bulan = t.tgl.slice(0,7); pesan('Tersimpan: ' + (t.noBukti || ''));
     if (lagi) { if (jenis === 'setor') location.hash = '#/pajak'; else { tampil(); scrollTo(0, 0); } } else location.hash = '#/transaksi';
   }
@@ -241,7 +246,7 @@ function laporan() {
   [['rk', s.bb.saldo],['kf', s.bpkt.saldo]].forEach(([k, a]) => $('#' + k).addEventListener('input', e => { const x = e.target.value.trim(); tutup[bulan] = Object.assign({}, tutup[bulan], {[k]: x === '' ? null : bacaRp(x)}); $('#h' + k).innerHTML = cek(tutup[bulan][k], a); simpanMeta('tutup', tutup).catch(() => pesan('Gagal menyimpan.')); }));
   $$('[data-p]').forEach(b => b.onclick = async () => { const p = b.dataset.p, asli = b.textContent; b.disabled = true; b.textContent = 'Membuat PDF…';
     try { await new Promise(r => setTimeout(r, 30));
-      const bl = p === 'bukti' ? await BukuPDF.bukti(trx, atur, bulan, async id => { const a = []; for (const x of await fotoDari(id)) a.push({data:new Uint8Array(await x.blob.arrayBuffer()), w:x.w, h:x.h, label:x.label}); return a; }, (i, t) => { b.textContent = 'Menyusun bukti ' + i + ' dari ' + t + '…'; }) : BukuPDF[p](trx, atur, bulan);
+      const bl = p === 'bukti' ? await BukuPDF.bukti(trx, atur, bulan, async id => { const a = []; for (const x of await fotoDari(id)) a.push({data:new Uint8Array(await x.blob.arrayBuffer()), w:x.w, h:x.h, label:x.label, penuh:fotoPenuh(x)}); return a; }, (i, t) => { b.textContent = 'Menyusun bukti ' + i + ' dari ' + t + '…'; }) : BukuPDF[p](trx, atur, bulan);
       await lihatPdf(bl, berkas({keuangan:'Keuangan', bpp:'BPP', bukti:'Bukti'}[p] + '_' + bulan) + '.pdf', {keuangan:'PDF Keuangan', bpp:'PDF BPP', bukti:'PDF Bukti'}[p]);
     } catch (e) { console.error(e); pesan('PDF gagal dibuat. Tutup aplikasi lain lalu coba lagi.'); } b.disabled = false; b.textContent = asli; });
 }
@@ -263,7 +268,7 @@ function aturan() {
 const keB64 = b => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => no(r.error); r.readAsDataURL(b); });
 const buat = async (b, foto) => { const asli = b.textContent; b.disabled = true; b.textContent = 'Menyusun cadangan…';
     try { const bag = [JSON.stringify({aplikasi:'buku-revitalisasi', versi:1, dibuat:new Date().toISOString(), denganFoto:foto, atur, tutup, trx}).slice(0, -1) + ',"foto":[']; let n = 0;
-      if (foto) for (const t of trx) for (const x of await fotoDari(t.id)) bag.push((n++ ? ',' : '') + JSON.stringify({id:x.id, trx:x.trx, urut:x.urut, label:x.label, w:x.w, h:x.h, data:await keB64(x.blob)}));
+      if (foto) for (const t of trx) for (const x of await fotoDari(t.id)) bag.push((n++ ? ',' : '') + JSON.stringify({id:x.id, trx:x.trx, urut:x.urut, label:x.label, penuh:x.penuh, w:x.w, h:x.h, data:await keB64(x.blob)}));
       bag.push(']}'); const nm = berkas('Cadangan_' + hariIni() + (foto ? '' : '_tanpa-foto')) + '.txt'; await hasilBerkas(new Blob(bag, {type:'text/plain'}), nm, 'Cadangan'); if (foto || !n && !Object.keys(jmlFoto).length) { atur.cadangan = hariIni(); await simpanMeta('atur', atur); } } catch (e) { console.error(e); pesan('Cadangan gagal dibuat.'); } b.disabled = false; b.textContent = asli; };
 function cadangan() {
   kepala('Cadangan data', '', ''); menu('');
@@ -279,7 +284,8 @@ function cadangan() {
 function periksaCadangan(d) {
   if (!d || d.aplikasi !== 'buku-revitalisasi' || !Array.isArray(d.trx)) throw new Error('format');
   const ids = new Set(); d.trx.forEach(t => { if (!t || typeof t.id !== 'string' || !B.JENIS[t.jenis] || !/^\d{4}-\d\d-\d\d$/.test(t.tgl)) throw new Error('transaksi'); ['nilai','adm','upahHari','jumlahHari','urut'].forEach(k => { if (t[k] != null) { t[k] = Number(t[k]); if (!isFinite(t[k])) throw new Error('angka'); } }); ids.add(t.id); });
-  const foto = (d.foto || []).filter(x => x && ids.has(x.trx)).map(x => { const m = /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(x.data); if (!m) throw new Error('foto'); const s = atob(m[1]), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return {id:String(x.id), trx:x.trx, urut:Number(x.urut) || 0, label:String(x.label || 'Lainnya'), w:Number(x.w) || 1, h:Number(x.h) || 1, blob:new Blob([u], {type:'image/jpeg'})}; });
+  const foto = (d.foto || []).filter(x => x && ids.has(x.trx)).map(x => { const m = /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(x.data); if (!m) throw new Error('foto'); const s = atob(m[1]), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return {id:String(x.id), trx:x.trx, urut:Number(x.urut) || 0, label:String(x.label || 'Lainnya').slice(0, 40), ...(typeof x.penuh === 'boolean' ? {penuh:x.penuh} : {}), w:Number(x.w) || 1, h:Number(x.h) || 1, blob:new Blob([u], {type:'image/jpeg'})}; });
+  if (d.atur && d.atur.labelFoto) d.atur.labelFoto = Array.isArray(d.atur.labelFoto) ? d.atur.labelFoto.map(l => String(l).slice(0, 40)).slice(-30) : [];
   return {trx:d.trx, foto, atur:d.atur && typeof d.atur === 'object' ? d.atur : {}, tutup:d.tutup && typeof d.tutup === 'object' ? d.tutup : {}};
 }
 

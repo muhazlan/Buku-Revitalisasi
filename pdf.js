@@ -72,7 +72,7 @@ const nilaiTrx = (t, atur) => ['terima','tarik','setor','setorkas','lain'].inclu
 const namaTrx = (t, peta, atur) => t.jenis === 'setor' ? B.uraianSetor(t, peta, atur) : t.jenis === 'tarik' ? 'Penarikan tunai dari rekening bank' : t.jenis === 'setorkas' ? 'Penyetoran kas tunai ke rekening bank' : B.uraianUtama(t, B.hitung(t, atur));
 /* Dokumen kertas besar dengan tulisan kecil tetap satu halaman penuh. */
 const PENUH = ['Berita acara', 'Daftar hadir / upah'];
-/* ambilFoto(id) mengembalikan [{data:Uint8Array, w, h, label}] */
+/* ambilFoto(id) mengembalikan [{data:Uint8Array, w, h, label, penuh}] */
 async function bukti(trx, atur, bulan, ambilFoto, lapor) {
   const d = baru('portrait'), isi = B.urut(trx).filter(t => t.tgl.slice(0,7) === bulan), peta = Object.fromEntries(trx.map(t => [t.id, t])), W = d.internal.pageSize.getWidth(), H = d.internal.pageSize.getHeight();
   const hal = {}, jml = {}, SELA = 6, LEBAR = (W - 2*L - SELA) / 2; let kosong = true, sel = 4, atas = 14;
@@ -95,7 +95,7 @@ async function bukti(trx, atur, bulan, ambilFoto, lapor) {
     if (lapor) lapor(++k, isi.length);
     const fs = await ambilFoto(t.id); jml[t.id] = fs.length;
     fs.forEach((f, i) => {
-      if (PENUH.includes(f.label)) { halBaru(); kotak(t, f, i + 1, fs.length, L, atas, W - 2*L, H - atas - 14, true); sel = 4; }
+      if (f.penuh) { halBaru(); kotak(t, f, i + 1, fs.length, L, atas, W - 2*L, H - atas - 14, true); sel = 4; }
       else { if (sel > 3) { halBaru(); sel = 0; } const th = (H - atas - 14 - SELA) / 2; kotak(t, f, i + 1, fs.length, L + (sel % 2) * (LEBAR + SELA), atas + (sel > 1 ? th + SELA : 0), LEBAR, th, false); sel++; }
       if (!hal[t.id]) hal[t.id] = d.getNumberOfPages();
     });
@@ -107,5 +107,5 @@ async function bukti(trx, atur, bulan, ambilFoto, lapor) {
     columnStyles:{0:{cellWidth:9, halign:'center'},1:{cellWidth:17, halign:'center'},2:{cellWidth:23},4:Object.assign({cellWidth:26},kanan),5:{cellWidth:18, halign:'center'},6:{cellWidth:12, halign:'center'}}}));
   kaki(d, atur, 'Bukti transaksi ' + B.namaBulan(bulan)); return d.output('blob');
 }
-window.BukuPDF = {keuangan, bpp, bukti, namaTrx, nilaiTrx};
+window.BukuPDF = {PENUH, keuangan, bpp, bukti, namaTrx, nilaiTrx};
 })();
