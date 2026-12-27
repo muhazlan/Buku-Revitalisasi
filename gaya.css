@@ -89,3 +89,6 @@ dialog.penuh[open]{display:flex;flex-direction:column}
 #nav:empty{display:none}
 .foto figure>input{border:0;border-top:1px solid var(--garis);border-radius:0;font-size:15px;padding:8px}
 .foto .centang{margin:0;padding:10px 8px;border-top:1px solid var(--garis);font-size:14px;align-items:center}
+header a.ganti{font-size:14px;line-height:1.2;width:auto;height:44px;margin:-6px -4px -6px 0;padding:0 10px;display:flex;align-items:center;border:1px solid rgba(255,255,255,.5);border-radius:8px}
+dialog{max-height:calc(100dvh - 32px);overflow-y:auto}
+.daftar .centang span{overflow-wrap:anywhere}
